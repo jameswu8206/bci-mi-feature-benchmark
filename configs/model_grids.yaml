@@ -1,0 +1,11 @@
+LDA:
+  - {}
+KNN:
+  - classifier__n_neighbors: [3, 5, 7]
+    classifier__weights: [uniform, distance]
+SVM:
+  - classifier__kernel: [linear]
+    classifier__C: [0.1, 1, 10]
+  - classifier__kernel: [rbf]
+    classifier__C: [0.1, 1, 10]
+    classifier__gamma: [scale, auto]

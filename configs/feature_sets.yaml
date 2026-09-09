@@ -1,0 +1,23 @@
+sensorimotor_bp:
+  channels: [C3, C4, FC3, FC4, CP3, CP4]
+  bands:
+    mu: [8, 13]
+    beta_low: [13, 20]
+    beta_high: [20, 30]
+  lateralization_pairs:
+    - [C4, C3]
+
+csp:
+  band: [8, 30]
+  n_components: [4, 6, 8]
+
+fbcsp:
+  bands:
+    - [8, 13]
+    - [13, 20]
+    - [20, 30]
+  n_components: [4, 6, 8]
+
+erd_ers:
+  enabled: false
+  reason: "Requires a defensible trial-level baseline. Protocol cue is 4 s and is not assumed neutral."

@@ -1,0 +1,13 @@
+{
+  "status": "NOT_YET_CREATED",
+  "expected_shape": [
+    600,
+    29,
+    4000
+  ],
+  "sampling_rate_hz": 1000,
+  "resampling_allowed_without_central_approval": false,
+  "protocol_cue_seconds": 4,
+  "protocol_mi_seconds": 4,
+  "classifier_epoch_seconds": 4
+}

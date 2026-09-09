@@ -1,0 +1,18 @@
+{
+  "source_repository": "jameswu8206/bci-lab-project",
+  "source_audit_commit": "6c2f7173b66b39434cdfc12face15fc4db911aa7",
+  "source_result_path": "implementation/results/final_5_subjects/v3_authoritative/traceability/",
+  "old_feature_cache_sha256": "d5792e96856da6d05a54a76c4cbaab55efd5e42eeb47a6003655006c02197fe0",
+  "old_feature_matrix_semantic_sha256": "f4ebb4bf697c848e83cb4d3d6a650025e04ac4444ba1126f19fb8ea90c0e9b1f",
+  "left_right_macro_f1_ranges": {
+    "within": [
+      0.49,
+      0.547
+    ],
+    "inter_lopo": [
+      0.471,
+      0.521
+    ]
+  },
+  "note": "Immutable comparison reference only; old source history is not imported."
+}

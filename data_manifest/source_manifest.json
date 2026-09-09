@@ -1,0 +1,40 @@
+{
+  "source_repository": "jameswu8206/bci-lab-project",
+  "source_audit_commit": "6c2f7173b66b39434cdfc12face15fc4db911aa7",
+  "source_cnt_files": [
+    {
+      "subject": 1,
+      "filename": "jihong1.cnt",
+      "sha256": "c2fb3fafa874f947a3712edc925334d912267b3b6d11f83bc5e61d666aa8ba8c"
+    },
+    {
+      "subject": 2,
+      "filename": "jihong2.cnt",
+      "sha256": "0f14c3b98f30d44f9d5b37cbd8614b1a492d48f24ca0651347645668c41959a7"
+    },
+    {
+      "subject": 3,
+      "filename": "jihong3_proc Data.cnt",
+      "sha256": "9a737caeb28ed2a9e457ef65cd6fea77a57bece4e0c2c7a0cb4228feed3c5394"
+    },
+    {
+      "subject": 4,
+      "filename": "jihong4_proc Data.cnt",
+      "sha256": "ee173cc5e7feac4ebf83d3d7d88e10d4f22ec9bfc620cf7a583e04500bc84833"
+    },
+    {
+      "subject": 5,
+      "filename": "jihong5_proc Data 20260824160246.cnt",
+      "sha256": "e6f93d1d63cfbe99222907ec62ddc15fa23be18a75ddad9752e4fb6b6eb5d1a9"
+    }
+  ],
+  "protocol": {
+    "initial_rest_seconds": 160,
+    "rest_epochs": "40 x 4 s",
+    "cue_seconds": 4,
+    "mi_seconds": 4,
+    "left_epochs": "40 x 4 s",
+    "right_epochs": "40 x 4 s",
+    "cue_is_classifier_class": false
+  }
+}

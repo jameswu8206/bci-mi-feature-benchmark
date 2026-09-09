@@ -1,0 +1,19 @@
+seed: 42
+sampling_rate_hz: 1000
+epoch_duration_s: 4.0
+rest_duration_s: 160.0
+cue_duration_s: 4.0
+mi_duration_s: 4.0
+classes:
+  rest: 18
+  left: 31
+  right: 32
+epochs_per_class_per_subject: 40
+subjects: [1, 2, 3, 4, 5]
+outer_folds: 5
+inner_folds: 4
+conditions: [A, C]
+analyses: [inter_subject, within_subject]
+tasks: [left_right, rest_left, rest_right, three_class]
+primary_metric: macro_f1
+secondary_metric: accuracy
