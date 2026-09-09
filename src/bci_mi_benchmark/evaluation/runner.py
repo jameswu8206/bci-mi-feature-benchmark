@@ -1,0 +1,433 @@
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import numpy as np
+from sklearn.base import clone
+from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
+from sklearn.model_selection import ParameterGrid
+
+from bci_mi_benchmark.data.epoch_cache import load_epoch_cache, validate_completed_cache_manifest
+from bci_mi_benchmark.data.provenance import sha256_file
+from bci_mi_benchmark.evaluation.splits import make_inner_inter, make_inner_within
+from bci_mi_benchmark.evaluation.tasks import TASK_LABELS, filter_indices_for_task
+from bci_mi_benchmark.features.representations import (
+    ACTIVE_FAMILIES, REPRESENTATION_CANDIDATES, fit_representation,
+)
+from bci_mi_benchmark.models.classifiers import model_and_grid
+from bci_mi_benchmark.selection.sbs import sequential_backward_select
+from bci_mi_benchmark.validation.leakage_checks import FitScopeAudit, assert_disjoint
+from bci_mi_benchmark.validation.result_validation import validate_results_file
+
+REGIMES = ("strict_nested", "relaxed")
+ANALYSES = ("inter_subject", "within_subject")
+TASKS = ("left_right", "rest_left", "rest_right", "three_class")
+MODELS = ("LDA", "KNN", "SVM")
+CONDITIONS = ("A", "C")
+
+
+def macro_f1(y, p):
+    return float(f1_score(y, p, average="macro", zero_division=0))
+
+
+def _jsonable_params(params: dict) -> dict:
+    out = {}
+    for key, value in params.items():
+        if isinstance(value, np.generic):
+            value = value.item()
+        out[str(key)] = value
+    return out
+
+
+def _fit_rep(
+    family, rep_params, X_epochs, y, fit_local_indices, eval_local_indices, global_indices,
+    sfreq, channel_names, audit, phase, outer_train_global, outer_test_global,
+):
+    fit_global = global_indices[np.asarray(fit_local_indices, dtype=int)]
+    if family in ("csp", "fbcsp"):
+        audit.record(phase, fit_global, outer_train_global, outer_test_global)
+    fitted, X_fit_feat, names = fit_representation(
+        family,
+        rep_params,
+        X_epochs[np.asarray(fit_local_indices, dtype=int)],
+        y[np.asarray(fit_local_indices, dtype=int)],
+        sfreq,
+        channel_names,
+    )
+    X_eval_feat, eval_names = fitted.transform(X_epochs[np.asarray(eval_local_indices, dtype=int)])
+    if list(names) != list(eval_names):
+        raise AssertionError("representation feature-name mismatch")
+    return X_fit_feat, X_eval_feat, list(names)
+
+
+def _score_model(model, params, train_X, train_y, eval_X, eval_y, subset):
+    fitted = clone(model).set_params(**params)
+    fitted.fit(train_X[:, subset], train_y)
+    return macro_f1(eval_y, fitted.predict(eval_X[:, subset]))
+
+
+def _choose_best(candidates):
+    best = max(float(x["selection_score"]) for x in candidates)
+    tied = [x for x in candidates if np.isclose(float(x["selection_score"]), best, rtol=0, atol=1e-12)]
+    chosen = tied[0]
+    return chosen, len(tied)
+
+
+def _strict_select(
+    *, family, model_name, condition, X_epochs, y, subjects, global_indices,
+    inner_splits, sfreq, channel_names, audit, outer_train_global, outer_test_global,
+):
+    model, grid = model_and_grid(model_name)
+    param_candidates = list(ParameterGrid(grid))
+    candidates = []
+
+    for rep_params in REPRESENTATION_CANDIDATES[family]:
+        fold_features = []
+        feature_names = None
+        for inner_tr, inner_va, meta in inner_splits:
+            Xtr, Xva, names = _fit_rep(
+                family, rep_params, X_epochs, y, inner_tr, inner_va, global_indices,
+                sfreq, channel_names, audit, "inner_selection", outer_train_global, outer_test_global,
+            )
+            if feature_names is None:
+                feature_names = names
+            elif feature_names != names:
+                raise AssertionError("feature space changed across inner folds")
+            fold_features.append((inner_tr, inner_va, Xtr, Xva, meta))
+
+        n_features = len(feature_names)
+        for model_params in param_candidates:
+            if condition == "A":
+                subset = list(range(n_features))
+                scores = [
+                    _score_model(model, model_params, Xtr, y[tr], Xva, y[va], subset)
+                    for tr, va, Xtr, Xva, _ in fold_features
+                ]
+                sbs = None
+                selection_score = float(np.mean(scores))
+            else:
+                def score_subset(subset):
+                    scores = [
+                        _score_model(model, model_params, Xtr, y[tr], Xva, y[va], subset)
+                        for tr, va, Xtr, Xva, _ in fold_features
+                    ]
+                    return float(np.mean(scores))
+                sbs = sequential_backward_select(np.empty((1, n_features)), y[:1], score_subset)
+                subset = list(map(int, sbs["best_subset"]))
+                selection_score = float(sbs["best_score"])
+
+            candidates.append({
+                "representation_params": dict(rep_params),
+                "model_params": _jsonable_params(model_params),
+                "selection_score": selection_score,
+                "selected_feature_indices": subset,
+                "selected_feature_count": len(subset),
+                "feature_names": feature_names,
+                "sbs": sbs,
+            })
+
+    chosen, tie_count = _choose_best(candidates)
+    compact = [{
+        "representation_params": x["representation_params"],
+        "model_params": x["model_params"],
+        "selection_score": x["selection_score"],
+        "selected_feature_count": x["selected_feature_count"],
+    } for x in candidates]
+    return chosen, tie_count, compact
+
+
+def _relaxed_select(
+    *, family, model_name, condition, X_epochs, y, global_indices,
+    sfreq, channel_names, audit, outer_train_global, outer_test_global,
+):
+    model, grid = model_and_grid(model_name)
+    param_candidates = list(ParameterGrid(grid))
+    all_local = np.arange(len(y), dtype=int)
+    candidates = []
+
+    for rep_params in REPRESENTATION_CANDIDATES[family]:
+        if family in ("csp", "fbcsp"):
+            audit.record("relaxed_selection", global_indices, outer_train_global, outer_test_global)
+        fitted_rep, X_feat, feature_names = fit_representation(
+            family, rep_params, X_epochs, y, sfreq, channel_names
+        )
+        feature_names = list(feature_names)
+        n_features = len(feature_names)
+        for model_params in param_candidates:
+            if condition == "A":
+                subset = list(range(n_features))
+                selection_score = _score_model(model, model_params, X_feat, y, X_feat, y, subset)
+                sbs = None
+            else:
+                def score_subset(subset):
+                    return _score_model(model, model_params, X_feat, y, X_feat, y, subset)
+                sbs = sequential_backward_select(np.empty((1, n_features)), y[:1], score_subset)
+                subset = list(map(int, sbs["best_subset"]))
+                selection_score = float(sbs["best_score"])
+            candidates.append({
+                "representation_params": dict(rep_params),
+                "model_params": _jsonable_params(model_params),
+                "selection_score": float(selection_score),
+                "selected_feature_indices": subset,
+                "selected_feature_count": len(subset),
+                "feature_names": feature_names,
+                "sbs": sbs,
+            })
+
+    chosen, tie_count = _choose_best(candidates)
+    compact = [{
+        "representation_params": x["representation_params"],
+        "model_params": x["model_params"],
+        "selection_score": x["selection_score"],
+        "selected_feature_count": x["selected_feature_count"],
+        "training_score_saturated": bool(float(x["selection_score"]) >= 1.0 - 1e-12),
+    } for x in candidates]
+    return chosen, tie_count, compact
+
+
+def run_outer_row(
+    *, cache, split_row, split_manifest_sha256, cache_file_sha256, family, regime,
+    analysis, task, model_name, condition, git_commit="UNSPECIFIED", run_id="UNSPECIFIED",
+):
+    X_all = cache["X_epochs"]
+    y_all = cache["y"].astype(int)
+    subjects_all = cache["subjects"].astype(int)
+    sfreq = float(cache["sfreq"][0])
+    channel_names = tuple(map(str, cache["channel_names"].tolist()))
+
+    outer_train = filter_indices_for_task(np.asarray(split_row["train_indices"], dtype=int), y_all, task)
+    outer_test = filter_indices_for_task(np.asarray(split_row["test_indices"], dtype=int), y_all, task)
+    assert_disjoint(outer_train, outer_test)
+
+    X_train = X_all[outer_train]
+    y_train = y_all[outer_train]
+    subjects_train = subjects_all[outer_train]
+    X_test = X_all[outer_test]
+    y_test = y_all[outer_test]
+
+    audit = FitScopeAudit()
+    inner_rows = []
+    if regime == "strict_nested":
+        if analysis == "inter_subject":
+            inner_splits = make_inner_inter(subjects_train)
+        else:
+            inner_splits = make_inner_within(y_train, int(split_row["subject"]), int(split_row["outer_fold"]))
+        for tr, va, meta in inner_splits:
+            row = {
+                **meta,
+                "train_indices": outer_train[np.asarray(tr, dtype=int)].tolist(),
+                "validation_indices": outer_train[np.asarray(va, dtype=int)].tolist(),
+            }
+            inner_rows.append(row)
+        chosen, config_tie_count, candidate_summary = _strict_select(
+            family=family, model_name=model_name, condition=condition,
+            X_epochs=X_train, y=y_train, subjects=subjects_train, global_indices=outer_train,
+            inner_splits=inner_splits, sfreq=sfreq, channel_names=channel_names, audit=audit,
+            outer_train_global=outer_train, outer_test_global=outer_test,
+        )
+        selection_source = "inner_macro_f1"
+    else:
+        chosen, config_tie_count, candidate_summary = _relaxed_select(
+            family=family, model_name=model_name, condition=condition,
+            X_epochs=X_train, y=y_train, global_indices=outer_train,
+            sfreq=sfreq, channel_names=channel_names, audit=audit,
+            outer_train_global=outer_train, outer_test_global=outer_test,
+        )
+        selection_source = "outer_training_resubstitution_macro_f1"
+
+    rep_params = chosen["representation_params"]
+    if family in ("csp", "fbcsp"):
+        audit.record("outer_refit", outer_train, outer_train, outer_test)
+    fitted_rep, X_train_feat, feature_names = fit_representation(
+        family, rep_params, X_train, y_train, sfreq, channel_names
+    )
+    X_test_feat, feature_names_test = fitted_rep.transform(X_test)
+    feature_names = list(feature_names)
+    if feature_names != list(feature_names_test):
+        raise AssertionError("outer representation feature-name mismatch")
+
+    subset = list(map(int, chosen["selected_feature_indices"]))
+    model, _ = model_and_grid(model_name)
+    fitted_model = clone(model).set_params(**chosen["model_params"])
+    fitted_model.fit(X_train_feat[:, subset], y_train)
+    pred = fitted_model.predict(X_test_feat[:, subset]).astype(int)
+    labels = list(TASK_LABELS[task])
+
+    row = {
+        "schema_version": 2,
+        "run_id": str(run_id),
+        "git_commit": str(git_commit),
+        "split_id": f"{analysis}:S{int(split_row['subject'])}:{split_row['outer_fold']}",
+        "feature_family": family,
+        "regime": regime,
+        "analysis": analysis,
+        "task": task,
+        "model": model_name,
+        "condition": condition,
+        "subject": int(split_row["subject"]),
+        "outer_fold": split_row["outer_fold"],
+        "cache_file_sha256": cache_file_sha256,
+        "split_manifest_sha256": split_manifest_sha256,
+        "train_indices": outer_train.tolist(),
+        "test_indices": outer_test.tolist(),
+        "n_train": int(len(outer_train)),
+        "n_test": int(len(outer_test)),
+        "inner_splits": inner_rows,
+        "selection_score_source": selection_source,
+        "selection_score": float(chosen["selection_score"]),
+        "configuration_tie_count": int(config_tie_count),
+        "configuration_tie_rule": "stable configured representation/model-grid order",
+        "selection_candidates": candidate_summary,
+        "representation_params": rep_params,
+        "representation_feature_count": int(len(feature_names)),
+        "model_params": chosen["model_params"],
+        "selected_feature_indices": subset,
+        "selected_feature_names": [feature_names[i] for i in subset],
+        "selected_feature_count": int(len(subset)),
+        "sbs": chosen["sbs"],
+        "fit_scope_records": audit.as_list(),
+        "y_true": y_test.tolist(),
+        "y_pred": pred.tolist(),
+        "accuracy": float(accuracy_score(y_test, pred)),
+        "macro_f1": macro_f1(y_test, pred),
+        "confusion_labels": labels,
+        "confusion_matrix": confusion_matrix(y_test, pred, labels=labels).tolist(),
+        "relaxed_selection_saturated": bool(regime == "relaxed" and float(chosen["selection_score"]) >= 1.0 - 1e-12),
+    }
+    return row
+
+
+def _load_split_manifest(path: str | Path, cache_sha: str) -> tuple[dict, str]:
+    path = Path(path)
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    split_sha = sha256_file(path)
+    if manifest.get("cache_file_sha256") != cache_sha:
+        raise ValueError("split manifest is not bound to the supplied cache SHA")
+    if manifest.get("outer_seed") != 42:
+        raise ValueError("split manifest outer seed must be 42")
+    return manifest, split_sha
+
+
+def run_benchmark(
+    cache_path: str | Path,
+    cache_manifest_path: str | Path,
+    split_manifest_path: str | Path,
+    output_jsonl: str | Path,
+    validation_json: str | Path,
+    *,
+    git_commit: str,
+    run_id: str | None = None,
+    families=ACTIVE_FAMILIES,
+    regimes=REGIMES,
+    analyses=ANALYSES,
+    tasks=TASKS,
+    models=MODELS,
+    conditions=CONDITIONS,
+    outer_number: int | None = None,
+    require_full: bool = False,
+):
+    cache_path = Path(cache_path)
+    cache_sha = sha256_file(cache_path)
+    validate_completed_cache_manifest(cache_path, cache_manifest_path)
+    cache = load_epoch_cache(cache_path)
+    split_manifest, split_sha = _load_split_manifest(split_manifest_path, cache_sha)
+    git_commit = str(git_commit).lower()
+    if len(git_commit) != 40 or any(c not in "0123456789abcdef" for c in git_commit):
+        raise ValueError("git_commit must be an exact 40-character hexadecimal commit SHA")
+    if run_id is None:
+        run_id = f"{git_commit[:12]}-{cache_sha[:12]}-{split_sha[:12]}"
+    rows = []
+
+    for family in families:
+        if family not in ACTIVE_FAMILIES:
+            raise ValueError(f"inactive/unknown feature family: {family}")
+        for regime in regimes:
+            for analysis in analyses:
+                splits = split_manifest[analysis]
+                if outer_number is not None:
+                    if outer_number < 1 or outer_number > len(splits):
+                        raise ValueError("outer_number outside available split range")
+                    splits = [splits[outer_number - 1]]
+                for task in tasks:
+                    for model_name in models:
+                        for condition in conditions:
+                            for split_row in splits:
+                                rows.append(run_outer_row(
+                                    cache=cache,
+                                    split_row=split_row,
+                                    split_manifest_sha256=split_sha,
+                                    cache_file_sha256=cache_sha,
+                                    family=family,
+                                    regime=regime,
+                                    analysis=analysis,
+                                    task=task,
+                                    model_name=model_name,
+                                    condition=condition,
+                                    git_commit=git_commit,
+                                    run_id=run_id,
+                                ))
+
+    output_jsonl = Path(output_jsonl)
+    output_jsonl.parent.mkdir(parents=True, exist_ok=True)
+    with output_jsonl.open("w", encoding="utf-8", newline="\n") as f:
+        for row in rows:
+            f.write(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n")
+
+    report = validate_results_file(
+        output_jsonl,
+        validation_json,
+        cache_sha256=cache_sha,
+        split_manifest_sha256=split_sha,
+        expected_families=tuple(families),
+        require_full=require_full,
+        expected_git_commit=git_commit,
+        expected_run_id=run_id,
+    )
+    return rows, report
+
+
+def _csv_tuple(value: str, allowed):
+    values = tuple(x.strip() for x in value.split(",") if x.strip())
+    bad = set(values) - set(allowed)
+    if bad:
+        raise argparse.ArgumentTypeError(f"unsupported values: {sorted(bad)}")
+    return values
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run leakage-controlled MI feature benchmark from a verified epoch cache.")
+    parser.add_argument("--cache", required=True, type=Path)
+    parser.add_argument("--cache-manifest", required=True, type=Path)
+    parser.add_argument("--splits", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--validation", required=True, type=Path)
+    parser.add_argument("--git-commit", required=True)
+    parser.add_argument("--run-id")
+    parser.add_argument("--families", default=",".join(ACTIVE_FAMILIES))
+    parser.add_argument("--regimes", default=",".join(REGIMES))
+    parser.add_argument("--analyses", default=",".join(ANALYSES))
+    parser.add_argument("--tasks", default=",".join(TASKS))
+    parser.add_argument("--models", default=",".join(MODELS))
+    parser.add_argument("--conditions", default=",".join(CONDITIONS))
+    parser.add_argument("--outer-number", type=int)
+    parser.add_argument("--require-full", action="store_true")
+    args = parser.parse_args()
+
+    families = _csv_tuple(args.families, ACTIVE_FAMILIES)
+    regimes = _csv_tuple(args.regimes, REGIMES)
+    analyses = _csv_tuple(args.analyses, ANALYSES)
+    tasks = _csv_tuple(args.tasks, TASKS)
+    models = _csv_tuple(args.models, MODELS)
+    conditions = _csv_tuple(args.conditions, CONDITIONS)
+    rows, report = run_benchmark(
+        args.cache, args.cache_manifest, args.splits, args.output, args.validation,
+        git_commit=args.git_commit, run_id=args.run_id, families=families, regimes=regimes, analyses=analyses, tasks=tasks,
+        models=models, conditions=conditions, outer_number=args.outer_number,
+        require_full=args.require_full,
+    )
+    print(json.dumps({"status": report["status"], "row_count": len(rows), "results_file_sha256": report["results_file_sha256"]}, indent=2))
+
+
+if __name__ == "__main__":
+    main()

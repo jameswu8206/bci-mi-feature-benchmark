@@ -24,7 +24,7 @@ Inter-subject:
 - selected representation is refit on complete outer training before one outer-test prediction.
 
 Within-subject:
-- outer StratifiedKFold(5, shuffle=True, random_state=42+subject);
+- outer StratifiedKFold(5, shuffle=True, random_state=42) independently for every participant;
 - inner StratifiedKFold(4, shuffle=True, random_state=42+subject*100+outer_fold);
 - outer test remains untouched.
 
@@ -35,3 +35,7 @@ CSP/FBCSP are supervised and must be fitted separately inside every training spl
 Uses the same persisted outer splits. There is no inner CV. Representation/model/SBS decisions use training/resubstitution Macro-F1 only. The outer test remains untouched until all decisions are frozen.
 
 This is intentionally more overfit-prone than strict nested evaluation and is diagnostic rather than preferred generalization evidence.
+
+## Reproducibility bindings
+
+The completed epoch-cache manifest is bound to the exact cache SHA-256. The persisted outer split manifest is bound to that cache SHA and uses outer seed 42. Scientific result rows record the exact Git commit, run ID, cache SHA-256, split-manifest SHA-256, and split identity. Learned CSP/FBCSP transforms are never materialized globally before cross-validation.
