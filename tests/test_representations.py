@@ -26,8 +26,8 @@ def test_csp_and_fbcsp_whitening_handles_rank_deficient_epochs():
 
     mne.set_log_level("ERROR")
     rng = np.random.default_rng(71)
-    # Keep the scale of the real cache (volts), where the MNE GEVD numerical
-    # edge case appears when the channel covariance is rank deficient.
+    # Keep the scale of the real cache (volts) and exercise a rank-deficient
+    # channel covariance in a small training scope.
     X = 1e-5 * rng.normal(size=(24, 12, 400))
     # Rereferencing/interpolation can create dependent directions in real data.
     X[:, 11, :] = X[:, 0, :]
