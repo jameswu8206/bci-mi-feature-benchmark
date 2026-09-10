@@ -8,7 +8,7 @@ learned representation.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import hashlib
 import json
 from pathlib import Path
@@ -29,6 +29,28 @@ from bci_mi_benchmark.features.representations import fit_representation
 PREFLIGHT_FAMILIES = ("csp", "fbcsp")
 PREFLIGHT_TASKS = ("left_right", "rest_left", "rest_right", "three_class")
 PREFLIGHT_COMPONENTS = 8
+
+_PREFLIGHT_WORKER_CACHE = None
+
+
+def _init_preflight_worker(cache_path: str) -> None:
+    global _PREFLIGHT_WORKER_CACHE
+    _PREFLIGHT_WORKER_CACHE = load_epoch_cache(cache_path)
+
+
+def _preflight_process_job(job: tuple[dict, str]) -> dict:
+    scope, family = job
+    cache = _PREFLIGHT_WORKER_CACHE
+    if cache is None:
+        raise RuntimeError("preflight worker cache was not initialized")
+    return _preflight_one(
+        scope,
+        family,
+        cache["X_epochs"],
+        cache["y"].astype(int),
+        float(cache["sfreq"][0]),
+        tuple(map(str, cache["channel_names"].tolist())),
+    )
 
 
 def _load_split_manifest(path: str | Path, cache_sha: str) -> tuple[dict, str]:
@@ -206,9 +228,14 @@ def run_preflight(
             jobs.append((len(jobs), scope, family))
 
     checked = 0
-    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="csp-preflight") as executor:
+    cache_for_workers = str(cache_path.resolve())
+    with ProcessPoolExecutor(
+        max_workers=workers,
+        initializer=_init_preflight_worker,
+        initargs=(cache_for_workers,),
+    ) as executor:
         pending = {
-            executor.submit(_preflight_one, scope, family, X, y, sfreq, channel_names): order
+            executor.submit(_preflight_process_job, (scope, family)): order
             for order, scope, family in jobs
         }
         for future in as_completed(pending):
@@ -238,6 +265,7 @@ def run_preflight(
         "families": list(families),
         "n_components": PREFLIGHT_COMPONENTS,
         "workers": workers,
+        "parallel_backend": "processes",
         "cache_file_sha256": cache_sha,
         "split_manifest_sha256": split_sha,
         "git_commit": git_commit,

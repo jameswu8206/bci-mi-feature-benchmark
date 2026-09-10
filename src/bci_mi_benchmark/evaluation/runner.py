@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import hashlib
 import json
 import os
@@ -34,6 +34,19 @@ ANALYSES = ("inter_subject", "within_subject")
 TASKS = ("left_right", "rest_left", "rest_right", "three_class")
 MODELS = ("LDA", "KNN", "SVM")
 CONDITIONS = ("A", "C")
+
+_RUNNER_WORKER_CACHE = None
+
+
+def _init_runner_worker(cache_path: str) -> None:
+    global _RUNNER_WORKER_CACHE
+    _RUNNER_WORKER_CACHE = load_epoch_cache(cache_path)
+
+
+def _run_outer_row_process(kwargs: dict) -> dict:
+    if _RUNNER_WORKER_CACHE is None:
+        raise RuntimeError("runner worker cache was not initialized")
+    return run_outer_row(cache=_RUNNER_WORKER_CACHE, **kwargs)
 
 
 def _row_key(row: dict) -> tuple:
@@ -557,7 +570,6 @@ def run_benchmark(
                                 if key in checkpoint_rows:
                                     continue
                                 jobs.append((key, {
-                                    "cache": cache,
                                     "split_row": split_row,
                                     "split_manifest_sha256": split_sha,
                                     "cache_file_sha256": cache_sha,
@@ -590,11 +602,15 @@ def run_benchmark(
 
     if workers == 1:
         for key, kwargs in jobs:
-            save_completed_row(key, run_outer_row(**kwargs))
+            save_completed_row(key, run_outer_row(cache=cache, **kwargs))
     else:
-        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="benchmark") as executor:
+        with ProcessPoolExecutor(
+            max_workers=workers,
+            initializer=_init_runner_worker,
+            initargs=(str(cache_path.resolve()),),
+        ) as executor:
             pending = {
-                executor.submit(run_outer_row, **kwargs): key
+                executor.submit(_run_outer_row_process, kwargs): key
                 for key, kwargs in jobs
             }
             for future in as_completed(pending):
