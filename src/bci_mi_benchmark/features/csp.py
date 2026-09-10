@@ -26,6 +26,8 @@ class CSPFeatures:
         self.h_freq = float(h_freq)
         self.n_components = int(n_components)
         self._csp = None
+        self._fit_input = None
+        self._fit_features = None
 
     def _filter(self, X):
         import mne
@@ -50,11 +52,18 @@ class CSPFeatures:
             component_order="mutual_info",
         )
         self._csp.fit(Xf, y)
+        # ``fit_representation`` immediately needs features for these same
+        # training epochs.  Keep the already-filtered transform so that
+        # nested selection does not filter the identical array a second time.
+        self._fit_input = X
+        self._fit_features = self._csp.transform(Xf)
         return self
 
     def transform(self, X):
         if self._csp is None:
             raise RuntimeError("CSPFeatures must be fit on training data before transform")
+        if X is self._fit_input:
+            return self._fit_features.copy()
         return self._csp.transform(self._filter(X))
 
     def feature_names(self):

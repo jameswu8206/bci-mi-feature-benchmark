@@ -35,6 +35,8 @@ _PREFLIGHT_WORKER_CACHE = None
 
 def _init_preflight_worker(cache_path: str) -> None:
     global _PREFLIGHT_WORKER_CACHE
+    import mne
+    mne.set_log_level("ERROR")
     _PREFLIGHT_WORKER_CACHE = load_epoch_cache(cache_path)
 
 

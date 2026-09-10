@@ -40,6 +40,8 @@ _RUNNER_WORKER_CACHE = None
 
 def _init_runner_worker(cache_path: str) -> None:
     global _RUNNER_WORKER_CACHE
+    import mne
+    mne.set_log_level("ERROR")
     _RUNNER_WORKER_CACHE = load_epoch_cache(cache_path)
 
 
@@ -216,18 +218,22 @@ def _fit_rep(
     family, rep_params, X_epochs, y, fit_local_indices, eval_local_indices, global_indices,
     sfreq, channel_names, audit, phase, outer_train_global, outer_test_global,
 ):
-    fit_global = global_indices[np.asarray(fit_local_indices, dtype=int)]
+    fit_local_indices = np.asarray(fit_local_indices, dtype=int)
+    eval_local_indices = np.asarray(eval_local_indices, dtype=int)
+    fit_global = global_indices[fit_local_indices]
     if family in ("csp", "fbcsp"):
         audit.record(phase, fit_global, outer_train_global, outer_test_global)
+    X_fit = X_epochs[fit_local_indices]
+    X_eval = X_epochs[eval_local_indices]
     fitted, X_fit_feat, names = fit_representation(
         family,
         rep_params,
-        X_epochs[np.asarray(fit_local_indices, dtype=int)],
-        y[np.asarray(fit_local_indices, dtype=int)],
+        X_fit,
+        y[fit_local_indices],
         sfreq,
         channel_names,
     )
-    X_eval_feat, eval_names = fitted.transform(X_epochs[np.asarray(eval_local_indices, dtype=int)])
+    X_eval_feat, eval_names = fitted.transform(X_eval)
     if list(names) != list(eval_names):
         raise AssertionError("representation feature-name mismatch")
     return X_fit_feat, X_eval_feat, list(names)
@@ -502,6 +508,8 @@ def run_benchmark(
     resume: bool = False,
     workers: int = 1,
 ):
+    import mne
+    mne.set_log_level("ERROR")
     cache_path = Path(cache_path)
     cache_sha = sha256_file(cache_path)
     validate_completed_cache_manifest(cache_path, cache_manifest_path)
