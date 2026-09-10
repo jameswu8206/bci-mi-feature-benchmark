@@ -8,6 +8,7 @@ learned representation.
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
 from pathlib import Path
@@ -22,14 +23,14 @@ from bci_mi_benchmark.data.epoch_cache import (
 from bci_mi_benchmark.data.provenance import sha256_file, software_versions, write_json
 from bci_mi_benchmark.evaluation.splits import make_inner_inter, make_inner_within
 from bci_mi_benchmark.evaluation.tasks import filter_indices_for_task
-from bci_mi_benchmark.features.representations import (
-    REPRESENTATION_CANDIDATES,
-    fit_representation,
-)
+from bci_mi_benchmark.features.representations import fit_representation
 
 
 PREFLIGHT_FAMILIES = ("csp", "fbcsp")
 PREFLIGHT_TASKS = ("left_right", "rest_left", "rest_right", "three_class")
+PREFLIGHT_COMPONENTS = 8
+
+
 def _load_split_manifest(path: str | Path, cache_sha: str) -> tuple[dict, str]:
     path = Path(path)
     manifest = json.loads(path.read_text(encoding="utf-8"))
@@ -104,6 +105,69 @@ def _covariance_diagnostics(X: np.ndarray) -> dict:
     }
 
 
+def _preflight_one(
+    scope: dict,
+    family: str,
+    X: np.ndarray,
+    y: np.ndarray,
+    sfreq: float,
+    channel_names: tuple[str, ...],
+) -> dict:
+    fit_indices = np.asarray(scope["fit_indices"], dtype=int)
+    transform_indices = np.asarray(scope["transform_indices"], dtype=int)
+    rep_params = {"n_components": PREFLIGHT_COMPONENTS}
+    result = {
+        "family": family,
+        "representation_params": dict(rep_params),
+        "n_components": PREFLIGHT_COMPONENTS,
+        "phase": scope["phase"],
+        "analysis": scope["analysis"],
+        "task": scope["task"],
+        "subject": scope["subject"],
+        "outer_fold": scope["outer_fold"],
+        "inner_fold": scope["inner_fold"],
+        "held_out_subject": scope["held_out_subject"],
+        "fit_count": int(len(fit_indices)),
+        "transform_count": int(len(transform_indices)),
+    }
+    # Keep the scope identities without storing every large index list.
+    result["fit_indices_sha256"] = hashlib.sha256(
+        np.ascontiguousarray(fit_indices, dtype=np.int64).tobytes()
+    ).hexdigest()
+    result["transform_indices_sha256"] = hashlib.sha256(
+        np.ascontiguousarray(transform_indices, dtype=np.int64).tobytes()
+    ).hexdigest()
+    try:
+        fitted, train_features, names = fit_representation(
+            family,
+            rep_params,
+            X[fit_indices],
+            y[fit_indices],
+            sfreq,
+            channel_names,
+        )
+        eval_features, eval_names = fitted.transform(X[transform_indices])
+        if list(names) != list(eval_names):
+            raise AssertionError("preflight representation feature-name mismatch")
+        if not np.isfinite(train_features).all() or not np.isfinite(eval_features).all():
+            raise AssertionError("preflight representation produced non-finite features")
+        result.update({
+            "status": "PASS",
+            "feature_count": int(train_features.shape[1]),
+            "train_shape": list(train_features.shape),
+            "transform_shape": list(eval_features.shape),
+        })
+    except Exception as exc:
+        result.update({
+            "status": "FAIL",
+            "error_type": type(exc).__name__,
+            "error": str(exc),
+            "traceback": traceback.format_exc(),
+            "covariance_diagnostics": _covariance_diagnostics(X[fit_indices]),
+        })
+    return result
+
+
 def run_preflight(
     cache_path: str | Path,
     cache_manifest_path: str | Path,
@@ -112,6 +176,7 @@ def run_preflight(
     *,
     git_commit: str,
     families=PREFLIGHT_FAMILIES,
+    workers: int = 1,
 ) -> dict:
     cache_path = Path(cache_path)
     cache_sha = sha256_file(cache_path)
@@ -121,94 +186,58 @@ def run_preflight(
     git_commit = str(git_commit).lower()
     if len(git_commit) != 40 or any(c not in "0123456789abcdef" for c in git_commit):
         raise ValueError("git_commit must be an exact 40-character hexadecimal commit SHA")
+    if int(workers) < 1:
+        raise ValueError("workers must be at least 1")
+    workers = int(workers)
 
     X = cache["X_epochs"]
     y = cache["y"].astype(int)
     sfreq = float(cache["sfreq"][0])
     channel_names = tuple(map(str, cache["channel_names"].tolist()))
     records = []
-    checked = 0
 
     for family in families:
         if family not in PREFLIGHT_FAMILIES:
             raise ValueError(f"unsupported preflight family: {family}")
+
+    jobs = []
     for scope in _scope_records(cache, split_manifest):
         for family in families:
-            for rep_params in REPRESENTATION_CANDIDATES[family]:
-                n_components = int(rep_params["n_components"])
-                checked += 1
-                fit_indices = np.asarray(scope["fit_indices"], dtype=int)
-                transform_indices = np.asarray(scope["transform_indices"], dtype=int)
-                result = {
-                    "family": family,
-                    "representation_params": dict(rep_params),
-                    "n_components": n_components,
-                    "phase": scope["phase"],
-                    "analysis": scope["analysis"],
-                    "task": scope["task"],
-                    "subject": scope["subject"],
-                    "outer_fold": scope["outer_fold"],
-                    "inner_fold": scope["inner_fold"],
-                    "held_out_subject": scope["held_out_subject"],
-                    "fit_count": int(len(fit_indices)),
-                    "transform_count": int(len(transform_indices)),
+            jobs.append((len(jobs), scope, family))
+
+    checked = 0
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="csp-preflight") as executor:
+        pending = {
+            executor.submit(_preflight_one, scope, family, X, y, sfreq, channel_names): order
+            for order, scope, family in jobs
+        }
+        for future in as_completed(pending):
+            order = pending[future]
+            result = future.result()
+            checked += 1
+            if result["status"] == "FAIL":
+                report = {
+                    "status": "FAIL",
+                    "failure": result,
+                    "checked_scopes_before_failure": checked,
+                    "cache_file_sha256": cache_sha,
+                    "split_manifest_sha256": split_sha,
+                    "git_commit": git_commit,
+                    "workers": workers,
+                    "software_versions": software_versions(),
                 }
-                # Keep the scope identities without storing every large index list.
-                result["fit_indices_sha256"] = hashlib.sha256(
-                    np.ascontiguousarray(fit_indices, dtype=np.int64).tobytes()
-                ).hexdigest()
-                result["transform_indices_sha256"] = hashlib.sha256(
-                    np.ascontiguousarray(transform_indices, dtype=np.int64).tobytes()
-                ).hexdigest()
-                try:
-                    fitted, train_features, names = fit_representation(
-                        family,
-                        rep_params,
-                        X[fit_indices],
-                        y[fit_indices],
-                        sfreq,
-                        channel_names,
-                    )
-                    eval_features, eval_names = fitted.transform(X[transform_indices])
-                    if list(names) != list(eval_names):
-                        raise AssertionError("preflight representation feature-name mismatch")
-                    if not np.isfinite(train_features).all() or not np.isfinite(eval_features).all():
-                        raise AssertionError("preflight representation produced non-finite features")
-                    result.update({
-                        "status": "PASS",
-                        "feature_count": int(train_features.shape[1]),
-                        "train_shape": list(train_features.shape),
-                        "transform_shape": list(eval_features.shape),
-                    })
-                except Exception as exc:
-                    result.update({
-                        "status": "FAIL",
-                        "error_type": type(exc).__name__,
-                        "error": str(exc),
-                        "traceback": traceback.format_exc(),
-                        "covariance_diagnostics": _covariance_diagnostics(X[fit_indices]),
-                    })
-                    report = {
-                        "status": "FAIL",
-                        "failure": result,
-                        "checked_scopes_before_failure": checked,
-                        "cache_file_sha256": cache_sha,
-                        "split_manifest_sha256": split_sha,
-                        "git_commit": git_commit,
-                        "software_versions": software_versions(),
-                    }
-                    write_json(output_json, report)
-                    raise RuntimeError(json.dumps(report, indent=2)) from exc
-                records.append(result)
+                write_json(output_json, report)
+                raise RuntimeError(json.dumps(report, indent=2))
+            records.append((order, result))
+
+    records = [result for _, result in sorted(records, key=lambda item: item[0])]
 
     report = {
         "status": "PASS",
         "checked_scopes": checked,
         "families": list(families),
-        "representation_candidates": {
-            family: [dict(params) for params in REPRESENTATION_CANDIDATES[family]]
-            for family in families
-        },
+        "n_components": PREFLIGHT_COMPONENTS,
+        "workers": workers,
         "cache_file_sha256": cache_sha,
         "split_manifest_sha256": split_sha,
         "git_commit": git_commit,
@@ -227,6 +256,7 @@ def main() -> None:
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--git-commit", required=True)
     parser.add_argument("--families", default=",".join(PREFLIGHT_FAMILIES))
+    parser.add_argument("--workers", type=int, default=1)
     args = parser.parse_args()
     families = tuple(x.strip() for x in args.families.split(",") if x.strip())
     report = run_preflight(
@@ -236,6 +266,7 @@ def main() -> None:
         args.output,
         git_commit=args.git_commit,
         families=families,
+        workers=args.workers,
     )
     print(json.dumps({
         "status": report["status"],

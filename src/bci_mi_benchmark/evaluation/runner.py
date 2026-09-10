@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
 import os
@@ -486,6 +487,7 @@ def run_benchmark(
     require_full: bool = False,
     checkpoint_dir: str | Path | None = None,
     resume: bool = False,
+    workers: int = 1,
 ):
     cache_path = Path(cache_path)
     cache_sha = sha256_file(cache_path)
@@ -495,6 +497,11 @@ def run_benchmark(
     git_commit = str(git_commit).lower()
     if len(git_commit) != 40 or any(c not in "0123456789abcdef" for c in git_commit):
         raise ValueError("git_commit must be an exact 40-character hexadecimal commit SHA")
+    if int(workers) < 1:
+        raise ValueError("workers must be at least 1")
+    workers = int(workers)
+    if resume and checkpoint_dir is None:
+        raise ValueError("resume requires checkpoint_dir")
     if run_id is None:
         run_id = f"{git_commit[:12]}-{cache_sha[:12]}-{split_sha[:12]}"
     config = _checkpoint_config(
@@ -522,6 +529,7 @@ def run_benchmark(
             resume=resume,
         )
 
+    jobs = []
     for family in families:
         if family not in ACTIVE_FAMILIES:
             raise ValueError(f"inactive/unknown feature family: {family}")
@@ -548,33 +556,49 @@ def run_benchmark(
                                 )
                                 if key in checkpoint_rows:
                                     continue
-                                row = run_outer_row(
-                                    cache=cache,
-                                    split_row=split_row,
-                                    split_manifest_sha256=split_sha,
-                                    cache_file_sha256=cache_sha,
-                                    family=family,
-                                    regime=regime,
-                                    analysis=analysis,
-                                    task=task,
-                                    model_name=model_name,
-                                    condition=condition,
-                                    git_commit=git_commit,
-                                    run_id=run_id,
-                                )
-                                if checkpoint is not None:
-                                    _checkpoint_row(
-                                        checkpoint,
-                                        row,
-                                        checkpoint_rows,
-                                        checkpoint_manifest,
-                                        cache_sha=cache_sha,
-                                        split_sha=split_sha,
-                                        git_commit=git_commit,
-                                        run_id=run_id,
-                                    )
-                                else:
-                                    checkpoint_rows[key] = row
+                                jobs.append((key, {
+                                    "cache": cache,
+                                    "split_row": split_row,
+                                    "split_manifest_sha256": split_sha,
+                                    "cache_file_sha256": cache_sha,
+                                    "family": family,
+                                    "regime": regime,
+                                    "analysis": analysis,
+                                    "task": task,
+                                    "model_name": model_name,
+                                    "condition": condition,
+                                    "git_commit": git_commit,
+                                    "run_id": run_id,
+                                }))
+
+    def save_completed_row(key, row):
+        if _row_key(row) != key:
+            raise AssertionError("outer result key does not match scheduled job")
+        if checkpoint is not None:
+            _checkpoint_row(
+                checkpoint,
+                row,
+                checkpoint_rows,
+                checkpoint_manifest,
+                cache_sha=cache_sha,
+                split_sha=split_sha,
+                git_commit=git_commit,
+                run_id=run_id,
+            )
+        else:
+            checkpoint_rows[key] = row
+
+    if workers == 1:
+        for key, kwargs in jobs:
+            save_completed_row(key, run_outer_row(**kwargs))
+    else:
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="benchmark") as executor:
+            pending = {
+                executor.submit(run_outer_row, **kwargs): key
+                for key, kwargs in jobs
+            }
+            for future in as_completed(pending):
+                save_completed_row(pending[future], future.result())
 
     output_jsonl = Path(output_jsonl)
     rows = [checkpoint_rows[key] for key in sorted(checkpoint_rows, key=str)]
@@ -591,6 +615,7 @@ def run_benchmark(
         expected_run_id=run_id,
     )
     if checkpoint is not None:
+        checkpoint_manifest["workers"] = workers
         checkpoint_manifest["status"] = "COMPLETE"
         checkpoint_manifest["output_jsonl"] = str(output_jsonl)
         checkpoint_manifest["validation_json"] = str(Path(validation_json))
@@ -626,6 +651,7 @@ def main() -> None:
     parser.add_argument("--require-full", action="store_true")
     parser.add_argument("--checkpoint-dir", type=Path)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--workers", type=int, default=1)
     args = parser.parse_args()
 
     families = _csv_tuple(args.families, ACTIVE_FAMILIES)
@@ -639,6 +665,7 @@ def main() -> None:
         git_commit=args.git_commit, run_id=args.run_id, families=families, regimes=regimes, analyses=analyses, tasks=tasks,
         models=models, conditions=conditions, outer_number=args.outer_number,
         require_full=args.require_full, checkpoint_dir=args.checkpoint_dir, resume=args.resume,
+        workers=args.workers,
     )
     print(json.dumps({"status": report["status"], "row_count": len(rows), "results_file_sha256": report["results_file_sha256"]}, indent=2))
 
