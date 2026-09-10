@@ -246,6 +246,56 @@ def _score_model(model, params, train_X, train_y, eval_X, eval_y, subset):
     return macro_f1(eval_y, fitted.predict(eval_X[:, subset]))
 
 
+def _combine_integrated_blocks(blocks):
+    """Concatenate the three independently fit representation blocks."""
+    (bp_train, bp_eval, bp_names), (csp_train, csp_eval, csp_names), (fbcsp_train, fbcsp_eval, fbcsp_names) = blocks
+    names = (
+        [f"sensorimotor_bp::{name}" for name in bp_names]
+        + [f"csp::{name}" for name in csp_names]
+        + [f"fbcsp::{name}" for name in fbcsp_names]
+    )
+    return (
+        np.column_stack([bp_train, csp_train, fbcsp_train]),
+        np.column_stack([bp_eval, csp_eval, fbcsp_eval]),
+        names,
+    )
+
+
+def _fit_integrated_blocks(
+    *, X_epochs, y, fit_local_indices, eval_local_indices, global_indices,
+    sfreq, channel_names, audit, phase, outer_train_global, outer_test_global,
+):
+    """Fit each integrated component setting once and reuse it across 9 combinations."""
+    bp = _fit_rep(
+        "sensorimotor_bp", {}, X_epochs, y, fit_local_indices, eval_local_indices, global_indices,
+        sfreq, channel_names, audit, phase, outer_train_global, outer_test_global,
+    )
+    csp = {}
+    for n_components in (4, 6, 8):
+        csp[n_components] = _fit_rep(
+            "csp", {"n_components": n_components}, X_epochs, y,
+            fit_local_indices, eval_local_indices, global_indices,
+            sfreq, channel_names, audit, phase, outer_train_global, outer_test_global,
+        )
+    fbcsp = {}
+    for n_components in (4, 6, 8):
+        fbcsp[n_components] = _fit_rep(
+            "fbcsp", {"n_components": n_components}, X_epochs, y,
+            fit_local_indices, eval_local_indices, global_indices,
+            sfreq, channel_names, audit, phase, outer_train_global, outer_test_global,
+        )
+    combined = {}
+    for rep_params in REPRESENTATION_CANDIDATES["integrated_3"]:
+        blocks = (
+            bp,
+            csp[int(rep_params["csp_n_components"])],
+            fbcsp[int(rep_params["fbcsp_n_components"])],
+        )
+        X_fit_feat, X_eval_feat, names = _combine_integrated_blocks(blocks)
+        combined[tuple(sorted(rep_params.items()))] = (X_fit_feat, X_eval_feat, names)
+    return combined
+
+
 def _choose_best(candidates):
     best = max(float(x["selection_score"]) for x in candidates)
     tied = [x for x in candidates if np.isclose(float(x["selection_score"]), best, rtol=0, atol=1e-12)]
@@ -260,6 +310,63 @@ def _strict_select(
     model, grid = model_and_grid(model_name)
     param_candidates = list(ParameterGrid(grid))
     candidates = []
+
+    if family == "integrated_3":
+        fold_features_by_rep = {tuple(sorted(rep.items())): [] for rep in REPRESENTATION_CANDIDATES[family]}
+        for inner_tr, inner_va, meta in inner_splits:
+            combined = _fit_integrated_blocks(
+                X_epochs=X_epochs, y=y, fit_local_indices=inner_tr, eval_local_indices=inner_va,
+                global_indices=global_indices, sfreq=sfreq, channel_names=channel_names,
+                audit=audit, phase="inner_selection", outer_train_global=outer_train_global,
+                outer_test_global=outer_test_global,
+            )
+            for rep_key, (Xtr, Xva, feature_names) in combined.items():
+                fold_features_by_rep[rep_key].append((inner_tr, inner_va, Xtr, Xva, meta, feature_names))
+
+        for rep_params in REPRESENTATION_CANDIDATES[family]:
+            fold_features = fold_features_by_rep[tuple(sorted(rep_params.items()))]
+            feature_names = list(fold_features[0][5])
+            if any(list(row[5]) != feature_names for row in fold_features[1:]):
+                raise AssertionError("integrated feature space changed across inner folds")
+            n_features = len(feature_names)
+            for model_params in param_candidates:
+                if condition == "A":
+                    subset = list(range(n_features))
+                    scores = [
+                        _score_model(model, model_params, Xtr, y[tr], Xva, y[va], subset)
+                        for tr, va, Xtr, Xva, _, _ in fold_features
+                    ]
+                    sbs = None
+                    selection_score = float(np.mean(scores))
+                else:
+                    def score_subset(subset):
+                        scores = [
+                            _score_model(model, model_params, Xtr, y[tr], Xva, y[va], subset)
+                            for tr, va, Xtr, Xva, _, _ in fold_features
+                        ]
+                        return float(np.mean(scores))
+                    sbs = sequential_backward_select(np.empty((1, n_features)), y[:1], score_subset)
+                    subset = list(map(int, sbs["best_subset"]))
+                    selection_score = float(sbs["best_score"])
+
+                candidates.append({
+                    "representation_params": dict(rep_params),
+                    "model_params": _jsonable_params(model_params),
+                    "selection_score": selection_score,
+                    "selected_feature_indices": subset,
+                    "selected_feature_count": len(subset),
+                    "feature_names": feature_names,
+                    "sbs": sbs,
+                })
+
+        chosen, tie_count = _choose_best(candidates)
+        compact = [{
+            "representation_params": x["representation_params"],
+            "model_params": x["model_params"],
+            "selection_score": x["selection_score"],
+            "selected_feature_count": x["selected_feature_count"],
+        } for x in candidates]
+        return chosen, tie_count, compact
 
     for rep_params in REPRESENTATION_CANDIDATES[family]:
         fold_features = []
@@ -324,6 +431,48 @@ def _relaxed_select(
     param_candidates = list(ParameterGrid(grid))
     all_local = np.arange(len(y), dtype=int)
     candidates = []
+
+    if family == "integrated_3":
+        combined = _fit_integrated_blocks(
+            X_epochs=X_epochs, y=y, fit_local_indices=all_local, eval_local_indices=all_local,
+            global_indices=global_indices, sfreq=sfreq, channel_names=channel_names,
+            audit=audit, phase="relaxed_selection", outer_train_global=outer_train_global,
+            outer_test_global=outer_test_global,
+        )
+        for rep_params in REPRESENTATION_CANDIDATES[family]:
+            X_feat, _, feature_names = combined[tuple(sorted(rep_params.items()))]
+            feature_names = list(feature_names)
+            n_features = len(feature_names)
+            for model_params in param_candidates:
+                if condition == "A":
+                    subset = list(range(n_features))
+                    selection_score = _score_model(model, model_params, X_feat, y, X_feat, y, subset)
+                    sbs = None
+                else:
+                    def score_subset(subset):
+                        return _score_model(model, model_params, X_feat, y, X_feat, y, subset)
+                    sbs = sequential_backward_select(np.empty((1, n_features)), y[:1], score_subset)
+                    subset = list(map(int, sbs["best_subset"]))
+                    selection_score = float(sbs["best_score"])
+                candidates.append({
+                    "representation_params": dict(rep_params),
+                    "model_params": _jsonable_params(model_params),
+                    "selection_score": float(selection_score),
+                    "selected_feature_indices": subset,
+                    "selected_feature_count": len(subset),
+                    "feature_names": feature_names,
+                    "sbs": sbs,
+                })
+
+        chosen, tie_count = _choose_best(candidates)
+        compact = [{
+            "representation_params": x["representation_params"],
+            "model_params": x["model_params"],
+            "selection_score": x["selection_score"],
+            "selected_feature_count": x["selected_feature_count"],
+            "training_score_saturated": bool(float(x["selection_score"]) >= 1.0 - 1e-12),
+        } for x in candidates]
+        return chosen, tie_count, compact
 
     for rep_params in REPRESENTATION_CANDIDATES[family]:
         if family in LEARNED_FAMILIES:
