@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 from pathlib import Path
+import traceback
 import numpy as np
 from sklearn.base import clone
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
@@ -18,13 +21,168 @@ from bci_mi_benchmark.features.representations import (
 from bci_mi_benchmark.models.classifiers import model_and_grid
 from bci_mi_benchmark.selection.sbs import sequential_backward_select
 from bci_mi_benchmark.validation.leakage_checks import FitScopeAudit, assert_disjoint
-from bci_mi_benchmark.validation.result_validation import validate_results_file
+from bci_mi_benchmark.validation.result_validation import (
+    validate_prediction_row,
+    validate_results_file,
+    validate_row_boundaries,
+    validate_saved_results,
+)
 
 REGIMES = ("strict_nested", "relaxed")
 ANALYSES = ("inter_subject", "within_subject")
 TASKS = ("left_right", "rest_left", "rest_right", "three_class")
 MODELS = ("LDA", "KNN", "SVM")
 CONDITIONS = ("A", "C")
+
+
+def _row_key(row: dict) -> tuple:
+    return (
+        row["feature_family"],
+        row["regime"],
+        row["analysis"],
+        row["task"],
+        row["model"],
+        row["condition"],
+        str(row["outer_fold"]),
+        int(row["subject"]),
+    )
+
+
+def _row_key_digest(key: tuple) -> str:
+    payload = json.dumps(list(key), separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _atomic_write_json(path: Path, value: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    with temporary.open("w", encoding="utf-8", newline="\n") as handle:
+        json.dump(value, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, path)
+
+
+def _atomic_write_jsonl(path: Path, rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    with temporary.open("w", encoding="utf-8", newline="\n") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, path)
+
+
+def _checkpoint_config(
+    *, families, regimes, analyses, tasks, models, conditions, outer_number, require_full,
+) -> dict:
+    return {
+        "families": list(families),
+        "regimes": list(regimes),
+        "analyses": list(analyses),
+        "tasks": list(tasks),
+        "models": list(models),
+        "conditions": list(conditions),
+        "outer_number": outer_number,
+        "require_full": bool(require_full),
+    }
+
+
+def _load_or_init_checkpoint(
+    checkpoint_dir: Path,
+    *,
+    cache_sha: str,
+    split_sha: str,
+    git_commit: str,
+    run_id: str,
+    config: dict,
+    resume: bool,
+) -> tuple[dict[tuple, dict], dict]:
+    manifest_path = checkpoint_dir / "manifest.json"
+    rows_dir = checkpoint_dir / "rows"
+    rows_dir.mkdir(parents=True, exist_ok=True)
+    expected = {
+        "schema_version": 1,
+        "cache_file_sha256": cache_sha,
+        "split_manifest_sha256": split_sha,
+        "git_commit": git_commit,
+        "run_id": run_id,
+        "config": config,
+    }
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if not resume:
+            raise ValueError("checkpoint exists; resume is disabled")
+        for key, value in expected.items():
+            if manifest.get(key) != value:
+                raise ValueError(f"checkpoint provenance/config mismatch for {key}")
+    else:
+        manifest = {
+            **expected,
+            "status": "IN_PROGRESS",
+            "completed_row_count": 0,
+            "completed_row_keys": [],
+        }
+        _atomic_write_json(manifest_path, manifest)
+
+    rows = {}
+    for row_path in sorted(rows_dir.glob("*.json")):
+        row = json.loads(row_path.read_text(encoding="utf-8"))
+        validate_saved_results(
+            [row],
+            cache_sha256=cache_sha,
+            split_manifest_sha256=split_sha,
+            expected_families=(row["feature_family"],),
+            require_full=False,
+            expected_git_commit=git_commit,
+            expected_run_id=run_id,
+        )
+        key = _row_key(row)
+        expected_filename = f"{_row_key_digest(key)}.json"
+        if row_path.name != expected_filename:
+            raise ValueError(f"checkpoint row filename/key mismatch: {row_path.name}")
+        if key in rows:
+            raise ValueError(f"duplicate checkpoint row {key}")
+        rows[key] = row
+
+    manifest["completed_row_count"] = len(rows)
+    manifest["completed_row_keys"] = [list(key) for key in sorted(rows, key=str)]
+    _atomic_write_json(manifest_path, manifest)
+    return rows, manifest
+
+
+def _checkpoint_row(
+    checkpoint_dir: Path,
+    row: dict,
+    rows: dict[tuple, dict],
+    manifest: dict,
+    *,
+    cache_sha: str,
+    split_sha: str,
+    git_commit: str,
+    run_id: str,
+) -> None:
+    validate_prediction_row(row)
+    validate_row_boundaries(row)
+    validate_saved_results(
+        [row],
+        cache_sha256=cache_sha,
+        split_manifest_sha256=split_sha,
+        expected_families=(row["feature_family"],),
+        require_full=False,
+        expected_git_commit=git_commit,
+        expected_run_id=run_id,
+    )
+    key = _row_key(row)
+    row_path = checkpoint_dir / "rows" / f"{_row_key_digest(key)}.json"
+    _atomic_write_json(row_path, row)
+    rows[key] = row
+    manifest["status"] = "IN_PROGRESS"
+    manifest["completed_row_count"] = len(rows)
+    manifest["completed_row_keys"] = [list(item) for item in sorted(rows, key=str)]
+    _atomic_write_json(checkpoint_dir / "manifest.json", manifest)
 
 
 def macro_f1(y, p):
@@ -326,6 +484,8 @@ def run_benchmark(
     conditions=CONDITIONS,
     outer_number: int | None = None,
     require_full: bool = False,
+    checkpoint_dir: str | Path | None = None,
+    resume: bool = False,
 ):
     cache_path = Path(cache_path)
     cache_sha = sha256_file(cache_path)
@@ -337,7 +497,30 @@ def run_benchmark(
         raise ValueError("git_commit must be an exact 40-character hexadecimal commit SHA")
     if run_id is None:
         run_id = f"{git_commit[:12]}-{cache_sha[:12]}-{split_sha[:12]}"
-    rows = []
+    config = _checkpoint_config(
+        families=families,
+        regimes=regimes,
+        analyses=analyses,
+        tasks=tasks,
+        models=models,
+        conditions=conditions,
+        outer_number=outer_number,
+        require_full=require_full,
+    )
+    checkpoint = None
+    checkpoint_rows = {}
+    checkpoint_manifest = None
+    if checkpoint_dir is not None:
+        checkpoint = Path(checkpoint_dir)
+        checkpoint_rows, checkpoint_manifest = _load_or_init_checkpoint(
+            checkpoint,
+            cache_sha=cache_sha,
+            split_sha=split_sha,
+            git_commit=git_commit,
+            run_id=run_id,
+            config=config,
+            resume=resume,
+        )
 
     for family in families:
         if family not in ACTIVE_FAMILIES:
@@ -353,7 +536,19 @@ def run_benchmark(
                     for model_name in models:
                         for condition in conditions:
                             for split_row in splits:
-                                rows.append(run_outer_row(
+                                key = (
+                                    family,
+                                    regime,
+                                    analysis,
+                                    task,
+                                    model_name,
+                                    condition,
+                                    str(split_row["outer_fold"]),
+                                    int(split_row["subject"]),
+                                )
+                                if key in checkpoint_rows:
+                                    continue
+                                row = run_outer_row(
                                     cache=cache,
                                     split_row=split_row,
                                     split_manifest_sha256=split_sha,
@@ -366,13 +561,24 @@ def run_benchmark(
                                     condition=condition,
                                     git_commit=git_commit,
                                     run_id=run_id,
-                                ))
+                                )
+                                if checkpoint is not None:
+                                    _checkpoint_row(
+                                        checkpoint,
+                                        row,
+                                        checkpoint_rows,
+                                        checkpoint_manifest,
+                                        cache_sha=cache_sha,
+                                        split_sha=split_sha,
+                                        git_commit=git_commit,
+                                        run_id=run_id,
+                                    )
+                                else:
+                                    checkpoint_rows[key] = row
 
     output_jsonl = Path(output_jsonl)
-    output_jsonl.parent.mkdir(parents=True, exist_ok=True)
-    with output_jsonl.open("w", encoding="utf-8", newline="\n") as f:
-        for row in rows:
-            f.write(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n")
+    rows = [checkpoint_rows[key] for key in sorted(checkpoint_rows, key=str)]
+    _atomic_write_jsonl(output_jsonl, rows)
 
     report = validate_results_file(
         output_jsonl,
@@ -384,6 +590,12 @@ def run_benchmark(
         expected_git_commit=git_commit,
         expected_run_id=run_id,
     )
+    if checkpoint is not None:
+        checkpoint_manifest["status"] = "COMPLETE"
+        checkpoint_manifest["output_jsonl"] = str(output_jsonl)
+        checkpoint_manifest["validation_json"] = str(Path(validation_json))
+        checkpoint_manifest["results_file_sha256"] = report["results_file_sha256"]
+        _atomic_write_json(checkpoint / "manifest.json", checkpoint_manifest)
     return rows, report
 
 
@@ -412,6 +624,8 @@ def main() -> None:
     parser.add_argument("--conditions", default=",".join(CONDITIONS))
     parser.add_argument("--outer-number", type=int)
     parser.add_argument("--require-full", action="store_true")
+    parser.add_argument("--checkpoint-dir", type=Path)
+    parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
 
     families = _csv_tuple(args.families, ACTIVE_FAMILIES)
@@ -424,7 +638,7 @@ def main() -> None:
         args.cache, args.cache_manifest, args.splits, args.output, args.validation,
         git_commit=args.git_commit, run_id=args.run_id, families=families, regimes=regimes, analyses=analyses, tasks=tasks,
         models=models, conditions=conditions, outer_number=args.outer_number,
-        require_full=args.require_full,
+        require_full=args.require_full, checkpoint_dir=args.checkpoint_dir, resume=args.resume,
     )
     print(json.dumps({"status": report["status"], "row_count": len(rows), "results_file_sha256": report["results_file_sha256"]}, indent=2))
 

@@ -23,8 +23,12 @@ class CSPFeatures:
             n_components=self.n_components,
             reg=None,
             log=True,
+            cov_est="concat",
             norm_trace=False,
             transform_into="average_power",
+            restr_type="whitening",
+            rank=None,
+            component_order="mutual_info",
         )
         self._csp.fit(Xf, y)
         return self
