@@ -37,19 +37,35 @@ MODELS = ("LDA", "KNN", "SVM")
 CONDITIONS = ("A", "C")
 
 _RUNNER_WORKER_CACHE = None
+_RUNNER_FEATURE_CACHE = {}
+_RUNNER_FEATURE_CACHE_CONTEXT = None
 
 
 def _init_runner_worker(cache_path: str) -> None:
-    global _RUNNER_WORKER_CACHE
+    global _RUNNER_WORKER_CACHE, _RUNNER_FEATURE_CACHE, _RUNNER_FEATURE_CACHE_CONTEXT
     import mne
     mne.set_log_level("ERROR")
     _RUNNER_WORKER_CACHE = load_epoch_cache(cache_path)
+    _RUNNER_FEATURE_CACHE = {}
+    _RUNNER_FEATURE_CACHE_CONTEXT = id(_RUNNER_WORKER_CACHE["X_epochs"])
 
 
 def _run_outer_row_process(kwargs: dict) -> dict:
     if _RUNNER_WORKER_CACHE is None:
         raise RuntimeError("runner worker cache was not initialized")
     return run_outer_row(cache=_RUNNER_WORKER_CACHE, **kwargs)
+
+
+def _run_outer_bundle_process(bundle: list[tuple[tuple, dict]]) -> list[tuple[tuple, dict]]:
+    """Run all model/condition rows for one split while sharing fitted features."""
+    global _RUNNER_FEATURE_CACHE
+    if _RUNNER_WORKER_CACHE is None:
+        raise RuntimeError("runner worker cache was not initialized")
+    _RUNNER_FEATURE_CACHE = {}
+    return [
+        (key, run_outer_row(cache=_RUNNER_WORKER_CACHE, **kwargs))
+        for key, kwargs in bundle
+    ]
 
 
 def _row_key(row: dict) -> tuple:
@@ -219,11 +235,22 @@ def _fit_rep(
     family, rep_params, X_epochs, y, fit_local_indices, eval_local_indices, global_indices,
     sfreq, channel_names, audit, phase, outer_train_global, outer_test_global,
 ):
+    global _RUNNER_FEATURE_CACHE, _RUNNER_FEATURE_CACHE_CONTEXT
     fit_local_indices = np.asarray(fit_local_indices, dtype=int)
     eval_local_indices = np.asarray(eval_local_indices, dtype=int)
     fit_global = global_indices[fit_local_indices]
     if family in LEARNED_FAMILIES:
         audit.record(phase, fit_global, outer_train_global, outer_test_global)
+    cache_key = (
+        family,
+        phase,
+        tuple(int(x) for x in fit_global.tolist()),
+        tuple(int(x) for x in global_indices[eval_local_indices].tolist()),
+        tuple(sorted((str(key), value) for key, value in rep_params.items())),
+    )
+    if cache_key in _RUNNER_FEATURE_CACHE:
+        X_fit_feat, X_eval_feat, names = _RUNNER_FEATURE_CACHE[cache_key]
+        return X_fit_feat, X_eval_feat, list(names)
     X_fit = X_epochs[fit_local_indices]
     X_eval = X_epochs[eval_local_indices]
     fitted, X_fit_feat, names = fit_representation(
@@ -237,7 +264,36 @@ def _fit_rep(
     X_eval_feat, eval_names = fitted.transform(X_eval)
     if list(names) != list(eval_names):
         raise AssertionError("representation feature-name mismatch")
+    _RUNNER_FEATURE_CACHE[cache_key] = (X_fit_feat, X_eval_feat, tuple(names))
     return X_fit_feat, X_eval_feat, list(names)
+
+
+def _fit_outer_representation(
+    *, family, rep_params, X_train, y_train, X_test, sfreq, channel_names,
+    train_global, test_global, audit, outer_train_global, outer_test_global,
+):
+    """Fit on the outer training array and transform the separate outer-test array."""
+    global _RUNNER_FEATURE_CACHE
+    if family in LEARNED_FAMILIES:
+        audit.record("outer_refit", train_global, outer_train_global, outer_test_global)
+    cache_key = (
+        family,
+        "outer_refit",
+        tuple(int(x) for x in np.asarray(train_global, dtype=int).tolist()),
+        tuple(int(x) for x in np.asarray(test_global, dtype=int).tolist()),
+        tuple(sorted((str(key), value) for key, value in rep_params.items())),
+    )
+    if cache_key in _RUNNER_FEATURE_CACHE:
+        X_fit_feat, X_test_feat, names = _RUNNER_FEATURE_CACHE[cache_key]
+        return X_fit_feat, X_test_feat, list(names)
+    fitted, X_fit_feat, names = fit_representation(
+        family, rep_params, X_train, y_train, sfreq, channel_names
+    )
+    X_test_feat, test_names = fitted.transform(X_test)
+    if list(names) != list(test_names):
+        raise AssertionError("outer representation feature-name mismatch")
+    _RUNNER_FEATURE_CACHE[cache_key] = (X_fit_feat, X_test_feat, tuple(names))
+    return X_fit_feat, X_test_feat, list(names)
 
 
 def _score_model(model, params, train_X, train_y, eval_X, eval_y, subset):
@@ -518,7 +574,12 @@ def run_outer_row(
     *, cache, split_row, split_manifest_sha256, cache_file_sha256, family, regime,
     analysis, task, model_name, condition, git_commit="UNSPECIFIED", run_id="UNSPECIFIED",
 ):
+    global _RUNNER_FEATURE_CACHE, _RUNNER_FEATURE_CACHE_CONTEXT
     X_all = cache["X_epochs"]
+    cache_context = id(X_all)
+    if _RUNNER_FEATURE_CACHE_CONTEXT != cache_context:
+        _RUNNER_FEATURE_CACHE = {}
+        _RUNNER_FEATURE_CACHE_CONTEXT = cache_context
     y_all = cache["y"].astype(int)
     subjects_all = cache["subjects"].astype(int)
     sfreq = float(cache["sfreq"][0])
@@ -565,15 +626,48 @@ def run_outer_row(
         selection_source = "outer_training_resubstitution_macro_f1"
 
     rep_params = chosen["representation_params"]
-    if family in LEARNED_FAMILIES:
-        audit.record("outer_refit", outer_train, outer_train, outer_test)
-    fitted_rep, X_train_feat, feature_names = fit_representation(
-        family, rep_params, X_train, y_train, sfreq, channel_names
-    )
-    X_test_feat, feature_names_test = fitted_rep.transform(X_test)
-    feature_names = list(feature_names)
-    if feature_names != list(feature_names_test):
-        raise AssertionError("outer representation feature-name mismatch")
+    if family == "integrated_3":
+        bp = _fit_outer_representation(
+            family="sensorimotor_bp", rep_params={}, X_train=X_train, y_train=y_train,
+            X_test=X_test, sfreq=sfreq, channel_names=channel_names,
+            train_global=outer_train, test_global=outer_test, audit=audit,
+            outer_train_global=outer_train, outer_test_global=outer_test,
+        )
+        csp = {}
+        for n_components in (4, 6, 8):
+            csp[n_components] = _fit_outer_representation(
+                family="csp", rep_params={"n_components": n_components},
+                X_train=X_train, y_train=y_train, X_test=X_test, sfreq=sfreq,
+                channel_names=channel_names, train_global=outer_train,
+                test_global=outer_test, audit=audit, outer_train_global=outer_train,
+                outer_test_global=outer_test,
+            )
+        fbcsp = {}
+        for n_components in (4, 6, 8):
+            fbcsp[n_components] = _fit_outer_representation(
+                family="fbcsp", rep_params={"n_components": n_components},
+                X_train=X_train, y_train=y_train, X_test=X_test, sfreq=sfreq,
+                channel_names=channel_names, train_global=outer_train,
+                test_global=outer_test, audit=audit, outer_train_global=outer_train,
+                outer_test_global=outer_test,
+            )
+        blocks = (
+            bp,
+            csp[int(rep_params["csp_n_components"])],
+            fbcsp[int(rep_params["fbcsp_n_components"])],
+        )
+        X_train_feat, X_test_feat, feature_names = _combine_integrated_blocks(blocks)
+        feature_names = list(feature_names)
+    else:
+        if family in LEARNED_FAMILIES:
+            audit.record("outer_refit", outer_train, outer_train, outer_test)
+        fitted_rep, X_train_feat, feature_names = fit_representation(
+            family, rep_params, X_train, y_train, sfreq, channel_names
+        )
+        X_test_feat, feature_names_test = fitted_rep.transform(X_test)
+        feature_names = list(feature_names)
+        if feature_names != list(feature_names_test):
+            raise AssertionError("outer representation feature-name mismatch")
 
     subset = list(map(int, chosen["selected_feature_indices"]))
     model, _ = model_and_grid(model_name)
@@ -658,6 +752,7 @@ def run_benchmark(
     resume: bool = False,
     workers: int = 1,
 ):
+    global _RUNNER_FEATURE_CACHE, _RUNNER_FEATURE_CACHE_CONTEXT
     import mne
     mne.set_log_level("ERROR")
     cache_path = Path(cache_path)
@@ -741,6 +836,14 @@ def run_benchmark(
                                     "run_id": run_id,
                                 }))
 
+    integrated_bundles = []
+    if tuple(families) == ("integrated_3",):
+        grouped = {}
+        for key, kwargs in jobs:
+            bundle_key = (key[0], key[1], key[2], key[3], str(key[6]), int(key[7]))
+            grouped.setdefault(bundle_key, []).append((key, kwargs))
+        integrated_bundles = list(grouped.values())
+
     def save_completed_row(key, row):
         if _row_key(row) != key:
             raise AssertionError("outer result key does not match scheduled job")
@@ -758,7 +861,27 @@ def run_benchmark(
         else:
             checkpoint_rows[key] = row
 
-    if workers == 1:
+    if tuple(families) == ("integrated_3",):
+        if workers == 1:
+            for bundle in integrated_bundles:
+                _RUNNER_FEATURE_CACHE = {}
+                _RUNNER_FEATURE_CACHE_CONTEXT = id(cache["X_epochs"])
+                for key, kwargs in bundle:
+                    save_completed_row(key, run_outer_row(cache=cache, **kwargs))
+        else:
+            with ProcessPoolExecutor(
+                max_workers=workers,
+                initializer=_init_runner_worker,
+                initargs=(str(cache_path.resolve()),),
+            ) as executor:
+                pending = {
+                    executor.submit(_run_outer_bundle_process, bundle): bundle
+                    for bundle in integrated_bundles
+                }
+                for future in as_completed(pending):
+                    for key, row in future.result():
+                        save_completed_row(key, row)
+    elif workers == 1:
         for key, kwargs in jobs:
             save_completed_row(key, run_outer_row(cache=cache, **kwargs))
     else:
