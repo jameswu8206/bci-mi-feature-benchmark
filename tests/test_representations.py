@@ -20,6 +20,32 @@ def test_fbcsp_fit_transform_is_compact_and_consistent():
     assert len(names) == 12
 
 
+def test_integrated_three_family_fit_transform_is_compact_and_consistent():
+    import mne
+
+    mne.set_log_level("ERROR")
+    rng = np.random.default_rng(29)
+    X = rng.normal(size=(24, 10, 400))
+    y = np.repeat([31, 32], 12)
+    fitted, train_features, names = fit_representation(
+        "integrated_3",
+        {"csp_n_components": 4, "fbcsp_n_components": 4},
+        X[:20],
+        y[:20],
+        100.0,
+        ("C3", "C4", "FC3", "FC4", "CP3", "CP4", "F3", "F4", "P3", "P4"),
+    )
+    eval_features, eval_names = fitted.transform(X[20:])
+    assert train_features.shape == (20, 37)  # 21 BP + 4 CSP + 3*4 FBCSP
+    assert eval_features.shape == (4, 37)
+    assert list(names) == list(eval_names)
+    assert names[0].startswith("sensorimotor_bp::")
+    assert any(name.startswith("csp::") for name in names)
+    assert any(name.startswith("fbcsp::") for name in names)
+    assert np.isfinite(train_features).all()
+    assert np.isfinite(eval_features).all()
+
+
 def test_csp_and_fbcsp_whitening_handles_rank_deficient_epochs():
     """The numerical repair must be fixed and finite on reduced-rank EEG."""
     import mne

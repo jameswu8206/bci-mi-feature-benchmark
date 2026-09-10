@@ -17,7 +17,8 @@ from bci_mi_benchmark.data.provenance import sha256_file
 from bci_mi_benchmark.evaluation.splits import make_inner_inter, make_inner_within
 from bci_mi_benchmark.evaluation.tasks import TASK_LABELS, filter_indices_for_task
 from bci_mi_benchmark.features.representations import (
-    ACTIVE_FAMILIES, REPRESENTATION_CANDIDATES, fit_representation,
+    ACTIVE_FAMILIES, LEARNED_FAMILIES, REPRESENTATION_CANDIDATES, RUNNER_FAMILIES,
+    fit_representation,
 )
 from bci_mi_benchmark.models.classifiers import model_and_grid
 from bci_mi_benchmark.selection.sbs import sequential_backward_select
@@ -221,7 +222,7 @@ def _fit_rep(
     fit_local_indices = np.asarray(fit_local_indices, dtype=int)
     eval_local_indices = np.asarray(eval_local_indices, dtype=int)
     fit_global = global_indices[fit_local_indices]
-    if family in ("csp", "fbcsp"):
+    if family in LEARNED_FAMILIES:
         audit.record(phase, fit_global, outer_train_global, outer_test_global)
     X_fit = X_epochs[fit_local_indices]
     X_eval = X_epochs[eval_local_indices]
@@ -325,7 +326,7 @@ def _relaxed_select(
     candidates = []
 
     for rep_params in REPRESENTATION_CANDIDATES[family]:
-        if family in ("csp", "fbcsp"):
+        if family in LEARNED_FAMILIES:
             audit.record("relaxed_selection", global_indices, outer_train_global, outer_test_global)
         fitted_rep, X_feat, feature_names = fit_representation(
             family, rep_params, X_epochs, y, sfreq, channel_names
@@ -415,7 +416,7 @@ def run_outer_row(
         selection_source = "outer_training_resubstitution_macro_f1"
 
     rep_params = chosen["representation_params"]
-    if family in ("csp", "fbcsp"):
+    if family in LEARNED_FAMILIES:
         audit.record("outer_refit", outer_train, outer_train, outer_test)
     fitted_rep, X_train_feat, feature_names = fit_representation(
         family, rep_params, X_train, y_train, sfreq, channel_names
@@ -552,7 +553,7 @@ def run_benchmark(
 
     jobs = []
     for family in families:
-        if family not in ACTIVE_FAMILIES:
+        if family not in RUNNER_FAMILIES:
             raise ValueError(f"inactive/unknown feature family: {family}")
         for regime in regimes:
             for analysis in analyses:
@@ -678,7 +679,7 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=1)
     args = parser.parse_args()
 
-    families = _csv_tuple(args.families, ACTIVE_FAMILIES)
+    families = _csv_tuple(args.families, RUNNER_FAMILIES)
     regimes = _csv_tuple(args.regimes, REGIMES)
     analyses = _csv_tuple(args.analyses, ANALYSES)
     tasks = _csv_tuple(args.tasks, TASKS)

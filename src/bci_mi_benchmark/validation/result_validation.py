@@ -6,7 +6,7 @@ import numpy as np
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
 
 from bci_mi_benchmark.evaluation.tasks import TASK_LABELS
-from bci_mi_benchmark.features.representations import ACTIVE_FAMILIES
+from bci_mi_benchmark.features.representations import ACTIVE_FAMILIES, LEARNED_FAMILIES, RUNNER_FAMILIES
 from bci_mi_benchmark.data.provenance import sha256_file, write_json
 
 REGIMES = ("strict_nested", "relaxed")
@@ -51,7 +51,7 @@ def validate_prediction_row(row):
 
 
 def validate_row_boundaries(row):
-    if row["feature_family"] not in ACTIVE_FAMILIES:
+    if row["feature_family"] not in RUNNER_FAMILIES:
         raise AssertionError("inactive feature family in result row")
     if row["regime"] not in REGIMES or row["analysis"] not in ANALYSES:
         raise AssertionError("invalid regime/analysis in result row")
@@ -96,7 +96,7 @@ def validate_row_boundaries(row):
         if (inner_train | inner_val) & test:
             raise AssertionError("outer test appears in inner selection")
 
-    if row["feature_family"] in ("csp", "fbcsp"):
+    if row["feature_family"] in LEARNED_FAMILIES:
         records = row.get("fit_scope_records", [])
         if not records:
             raise AssertionError("learned representation has no fit-scope audit")
