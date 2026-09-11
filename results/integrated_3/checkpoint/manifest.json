@@ -1,0 +1,111 @@
+{
+  "cache_file_sha256": "fbcf477f71e97fe05decc116ad004007aeb07d56b08729bbb7bfd9f365dc403a",
+  "completed_row_count": 7,
+  "completed_row_keys": [
+    [
+      "integrated_3",
+      "strict_nested",
+      "inter_subject",
+      "left_right",
+      "KNN",
+      "A",
+      "held_out_subject_1",
+      1
+    ],
+    [
+      "integrated_3",
+      "strict_nested",
+      "inter_subject",
+      "left_right",
+      "KNN",
+      "A",
+      "held_out_subject_2",
+      2
+    ],
+    [
+      "integrated_3",
+      "strict_nested",
+      "inter_subject",
+      "left_right",
+      "LDA",
+      "A",
+      "held_out_subject_1",
+      1
+    ],
+    [
+      "integrated_3",
+      "strict_nested",
+      "inter_subject",
+      "left_right",
+      "LDA",
+      "A",
+      "held_out_subject_2",
+      2
+    ],
+    [
+      "integrated_3",
+      "strict_nested",
+      "inter_subject",
+      "left_right",
+      "LDA",
+      "A",
+      "held_out_subject_3",
+      3
+    ],
+    [
+      "integrated_3",
+      "strict_nested",
+      "inter_subject",
+      "left_right",
+      "LDA",
+      "A",
+      "held_out_subject_4",
+      4
+    ],
+    [
+      "integrated_3",
+      "strict_nested",
+      "inter_subject",
+      "left_right",
+      "LDA",
+      "A",
+      "held_out_subject_5",
+      5
+    ]
+  ],
+  "config": {
+    "analyses": [
+      "inter_subject",
+      "within_subject"
+    ],
+    "conditions": [
+      "A",
+      "C"
+    ],
+    "families": [
+      "integrated_3"
+    ],
+    "models": [
+      "LDA",
+      "KNN",
+      "SVM"
+    ],
+    "outer_number": null,
+    "regimes": [
+      "strict_nested",
+      "relaxed"
+    ],
+    "require_full": true,
+    "tasks": [
+      "left_right",
+      "rest_left",
+      "rest_right",
+      "three_class"
+    ]
+  },
+  "git_commit": "0792c5dbf06673bc7ad96ba5286f20cd0e88d339",
+  "run_id": "integrated-3-full-a-c-0792c5d",
+  "schema_version": 1,
+  "split_manifest_sha256": "93a31f1c3149a57db7430fabfece8c7890d7fd71e2c9fc01a3a9272fac87c27e",
+  "status": "IN_PROGRESS"
+}
