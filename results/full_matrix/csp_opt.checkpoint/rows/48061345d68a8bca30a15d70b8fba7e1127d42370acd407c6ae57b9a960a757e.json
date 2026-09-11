@@ -1,0 +1,548 @@
+{
+  "accuracy": 0.875,
+  "analysis": "within_subject",
+  "cache_file_sha256": "fbcf477f71e97fe05decc116ad004007aeb07d56b08729bbb7bfd9f365dc403a",
+  "condition": "A",
+  "configuration_tie_count": 9,
+  "configuration_tie_rule": "stable configured representation/model-grid order",
+  "confusion_labels": [
+    18,
+    31
+  ],
+  "confusion_matrix": [
+    [
+      6,
+      2
+    ],
+    [
+      0,
+      8
+    ]
+  ],
+  "feature_family": "csp",
+  "fit_scope_records": [
+    {
+      "allowed_training_indices_sha256": "0d0aadadcd3ea590c3230519a32df5ed08cd8572052246b1b56e2b36b128fd2f",
+      "fit_count": 3,
+      "fit_indices": [
+        360,
+        361,
+        362,
+        363,
+        365,
+        366,
+        367,
+        368,
+        370,
+        371,
+        372,
+        373,
+        374,
+        375,
+        376,
+        377,
+        379,
+        381,
+        383,
+        384,
+        386,
+        387,
+        389,
+        390,
+        391,
+        392,
+        393,
+        394,
+        395,
+        397,
+        398,
+        399,
+        400,
+        404,
+        409,
+        410,
+        411,
+        412,
+        413,
+        416,
+        417,
+        418,
+        419,
+        422,
+        423,
+        425,
+        426,
+        428,
+        431,
+        432,
+        434,
+        439,
+        441,
+        446,
+        447,
+        451,
+        456,
+        459,
+        460,
+        461,
+        463,
+        472,
+        474,
+        479
+      ],
+      "fit_indices_sha256": "0d0aadadcd3ea590c3230519a32df5ed08cd8572052246b1b56e2b36b128fd2f",
+      "forbidden_test_indices_sha256": "b28f5257b24863e6457f8be7da453a4a2f89b085731d37d1b042bbb541adaefa",
+      "phase": "relaxed_selection"
+    },
+    {
+      "allowed_training_indices_sha256": "0d0aadadcd3ea590c3230519a32df5ed08cd8572052246b1b56e2b36b128fd2f",
+      "fit_count": 1,
+      "fit_indices": [
+        360,
+        361,
+        362,
+        363,
+        365,
+        366,
+        367,
+        368,
+        370,
+        371,
+        372,
+        373,
+        374,
+        375,
+        376,
+        377,
+        379,
+        381,
+        383,
+        384,
+        386,
+        387,
+        389,
+        390,
+        391,
+        392,
+        393,
+        394,
+        395,
+        397,
+        398,
+        399,
+        400,
+        404,
+        409,
+        410,
+        411,
+        412,
+        413,
+        416,
+        417,
+        418,
+        419,
+        422,
+        423,
+        425,
+        426,
+        428,
+        431,
+        432,
+        434,
+        439,
+        441,
+        446,
+        447,
+        451,
+        456,
+        459,
+        460,
+        461,
+        463,
+        472,
+        474,
+        479
+      ],
+      "fit_indices_sha256": "0d0aadadcd3ea590c3230519a32df5ed08cd8572052246b1b56e2b36b128fd2f",
+      "forbidden_test_indices_sha256": "b28f5257b24863e6457f8be7da453a4a2f89b085731d37d1b042bbb541adaefa",
+      "phase": "outer_refit"
+    }
+  ],
+  "git_commit": "65241343a6e295431f7b749f381fe68041d2b618",
+  "inner_splits": [],
+  "macro_f1": 0.873015873015873,
+  "model": "KNN",
+  "model_params": {
+    "classifier__n_neighbors": 3,
+    "classifier__weights": "distance"
+  },
+  "n_test": 16,
+  "n_train": 64,
+  "outer_fold": 1,
+  "regime": "relaxed",
+  "relaxed_selection_saturated": true,
+  "representation_feature_count": 4,
+  "representation_params": {
+    "n_components": 4
+  },
+  "run_id": "v3-csp-full-opt-6524134",
+  "sbs": null,
+  "schema_version": 2,
+  "selected_feature_count": 4,
+  "selected_feature_indices": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "selected_feature_names": [
+    "CSP_8_30_c1",
+    "CSP_8_30_c2",
+    "CSP_8_30_c3",
+    "CSP_8_30_c4"
+  ],
+  "selection_candidates": [
+    {
+      "model_params": {
+        "classifier__n_neighbors": 3,
+        "classifier__weights": "uniform"
+      },
+      "representation_params": {
+        "n_components": 4
+      },
+      "selected_feature_count": 4,
+      "selection_score": 0.9530217763640811,
+      "training_score_saturated": false
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 3,
+        "classifier__weights": "distance"
+      },
+      "representation_params": {
+        "n_components": 4
+      },
+      "selected_feature_count": 4,
+      "selection_score": 1.0,
+      "training_score_saturated": true
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 5,
+        "classifier__weights": "uniform"
+      },
+      "representation_params": {
+        "n_components": 4
+      },
+      "selected_feature_count": 4,
+      "selection_score": 0.9531135531135531,
+      "training_score_saturated": false
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 5,
+        "classifier__weights": "distance"
+      },
+      "representation_params": {
+        "n_components": 4
+      },
+      "selected_feature_count": 4,
+      "selection_score": 1.0,
+      "training_score_saturated": true
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 7,
+        "classifier__weights": "uniform"
+      },
+      "representation_params": {
+        "n_components": 4
+      },
+      "selected_feature_count": 4,
+      "selection_score": 0.9531135531135531,
+      "training_score_saturated": false
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 7,
+        "classifier__weights": "distance"
+      },
+      "representation_params": {
+        "n_components": 4
+      },
+      "selected_feature_count": 4,
+      "selection_score": 1.0,
+      "training_score_saturated": true
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 3,
+        "classifier__weights": "uniform"
+      },
+      "representation_params": {
+        "n_components": 6
+      },
+      "selected_feature_count": 6,
+      "selection_score": 0.9375,
+      "training_score_saturated": false
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 3,
+        "classifier__weights": "distance"
+      },
+      "representation_params": {
+        "n_components": 6
+      },
+      "selected_feature_count": 6,
+      "selection_score": 1.0,
+      "training_score_saturated": true
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 5,
+        "classifier__weights": "uniform"
+      },
+      "representation_params": {
+        "n_components": 6
+      },
+      "selected_feature_count": 6,
+      "selection_score": 0.9531135531135531,
+      "training_score_saturated": false
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 5,
+        "classifier__weights": "distance"
+      },
+      "representation_params": {
+        "n_components": 6
+      },
+      "selected_feature_count": 6,
+      "selection_score": 1.0,
+      "training_score_saturated": true
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 7,
+        "classifier__weights": "uniform"
+      },
+      "representation_params": {
+        "n_components": 6
+      },
+      "selected_feature_count": 6,
+      "selection_score": 0.9531135531135531,
+      "training_score_saturated": false
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 7,
+        "classifier__weights": "distance"
+      },
+      "representation_params": {
+        "n_components": 6
+      },
+      "selected_feature_count": 6,
+      "selection_score": 1.0,
+      "training_score_saturated": true
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 3,
+        "classifier__weights": "uniform"
+      },
+      "representation_params": {
+        "n_components": 8
+      },
+      "selected_feature_count": 8,
+      "selection_score": 0.9843711843711844,
+      "training_score_saturated": false
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 3,
+        "classifier__weights": "distance"
+      },
+      "representation_params": {
+        "n_components": 8
+      },
+      "selected_feature_count": 8,
+      "selection_score": 1.0,
+      "training_score_saturated": true
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 5,
+        "classifier__weights": "uniform"
+      },
+      "representation_params": {
+        "n_components": 8
+      },
+      "selected_feature_count": 8,
+      "selection_score": 0.9375,
+      "training_score_saturated": false
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 5,
+        "classifier__weights": "distance"
+      },
+      "representation_params": {
+        "n_components": 8
+      },
+      "selected_feature_count": 8,
+      "selection_score": 1.0,
+      "training_score_saturated": true
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 7,
+        "classifier__weights": "uniform"
+      },
+      "representation_params": {
+        "n_components": 8
+      },
+      "selected_feature_count": 8,
+      "selection_score": 0.9531135531135531,
+      "training_score_saturated": false
+    },
+    {
+      "model_params": {
+        "classifier__n_neighbors": 7,
+        "classifier__weights": "distance"
+      },
+      "representation_params": {
+        "n_components": 8
+      },
+      "selected_feature_count": 8,
+      "selection_score": 1.0,
+      "training_score_saturated": true
+    }
+  ],
+  "selection_score": 1.0,
+  "selection_score_source": "outer_training_resubstitution_macro_f1",
+  "split_id": "within_subject:S4:1",
+  "split_manifest_sha256": "93a31f1c3149a57db7430fabfece8c7890d7fd71e2c9fc01a3a9272fac87c27e",
+  "subject": 4,
+  "task": "rest_left",
+  "test_indices": [
+    364,
+    369,
+    378,
+    380,
+    382,
+    385,
+    388,
+    396,
+    403,
+    405,
+    420,
+    436,
+    440,
+    442,
+    455,
+    465
+  ],
+  "train_indices": [
+    360,
+    361,
+    362,
+    363,
+    365,
+    366,
+    367,
+    368,
+    370,
+    371,
+    372,
+    373,
+    374,
+    375,
+    376,
+    377,
+    379,
+    381,
+    383,
+    384,
+    386,
+    387,
+    389,
+    390,
+    391,
+    392,
+    393,
+    394,
+    395,
+    397,
+    398,
+    399,
+    400,
+    404,
+    409,
+    410,
+    411,
+    412,
+    413,
+    416,
+    417,
+    418,
+    419,
+    422,
+    423,
+    425,
+    426,
+    428,
+    431,
+    432,
+    434,
+    439,
+    441,
+    446,
+    447,
+    451,
+    456,
+    459,
+    460,
+    461,
+    463,
+    472,
+    474,
+    479
+  ],
+  "y_pred": [
+    31,
+    31,
+    18,
+    18,
+    18,
+    18,
+    18,
+    18,
+    31,
+    31,
+    31,
+    31,
+    31,
+    31,
+    31,
+    31
+  ],
+  "y_true": [
+    18,
+    18,
+    18,
+    18,
+    18,
+    18,
+    18,
+    18,
+    31,
+    31,
+    31,
+    31,
+    31,
+    31,
+    31,
+    31
+  ]
+}

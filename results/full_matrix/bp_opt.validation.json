@@ -1,0 +1,13 @@
+{
+  "cache_file_sha256": "fbcf477f71e97fe05decc116ad004007aeb07d56b08729bbb7bfd9f365dc403a",
+  "expected_families": [
+    "sensorimotor_bp"
+  ],
+  "git_commit": "65241343a6e295431f7b749f381fe68041d2b618",
+  "require_full": true,
+  "results_file_sha256": "0de97cd601c2747512467869835a419fcc75af92d2677ae6cee768444a583d33",
+  "row_count": 1440,
+  "run_id": "v3-bp-full-opt-6524134",
+  "split_manifest_sha256": "93a31f1c3149a57db7430fabfece8c7890d7fd71e2c9fc01a3a9272fac87c27e",
+  "status": "PASS"
+}

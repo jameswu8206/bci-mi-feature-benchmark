@@ -1,0 +1,15 @@
+{
+  "cache_file_sha256": "fbcf477f71e97fe05decc116ad004007aeb07d56b08729bbb7bfd9f365dc403a",
+  "expected_families": [
+    "csp",
+    "fbcsp",
+    "sensorimotor_bp"
+  ],
+  "git_commit": "65241343a6e295431f7b749f381fe68041d2b618",
+  "require_full": true,
+  "results_file_sha256": "f1f283a1c0cd578b351082894c1a8df3fdc1acd2e02ad6e480073b40fb47d0fb",
+  "row_count": 4320,
+  "run_id": null,
+  "split_manifest_sha256": "93a31f1c3149a57db7430fabfece8c7890d7fd71e2c9fc01a3a9272fac87c27e",
+  "status": "PASS"
+}
