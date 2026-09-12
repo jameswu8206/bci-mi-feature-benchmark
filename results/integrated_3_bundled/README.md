@@ -1,6 +1,6 @@
 # Flattened accuracy outputs
 
-These files expose the completed integrated three-family benchmark in flat, web-readable form. They are generated from `all_conditions_opt.jsonl` in this directory. The original detailed JSONL and validation record are preserved.
+These files expose the completed integrated three-family benchmark in flat, web-readable form. They are generated from the completed `all_conditions_opt.jsonl` run on the lab PC. The flat tables and the small validation record are published here; the large detailed JSONL remains local because it contains nested prediction, index, confusion-matrix, and SBS-history arrays.
 
 ## Coverage
 
@@ -17,10 +17,9 @@ These files expose the completed integrated three-family benchmark in flat, web-
 
 - [accuracy_summary.csv](accuracy_summary.csv): one row per configuration cell, with within-subject, inter-subject, and overall accuracy mean, sample SD, minimum, maximum, and sample count.
 - [accuracy_by_split.csv](accuracy_by_split.csv): one flat row per recorded split-level score, including accuracy, macro-F1, evaluation scope, subject/split identifiers, and selected-feature counts.
-- [all_conditions_opt.jsonl](all_conditions_opt.jsonl): original detailed rows, including prediction arrays and confusion matrices.
-- [all_conditions_opt.validation.json](all_conditions_opt.validation.json): source validation record.
+- The source validation status and row count are recorded below. The validation JSON remains local with the detailed run.
 
-The flattened files omit nested prediction arrays, confusion matrices, train/test index arrays, and SBS histories so that GitHub and web chat can load the numerical results directly. The source JSONL remains available for full provenance and audit detail.
+The flattened files omit nested prediction arrays, confusion matrices, train/test index arrays, and SBS histories so that GitHub and web chat can load the numerical results directly. The source SHA-256 below identifies the complete local JSONL used to generate them.
 
 ## Provenance
 
