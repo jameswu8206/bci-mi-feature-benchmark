@@ -113,13 +113,13 @@ def test_a_to_c_handoff_is_explicit_and_paired():
     assert len(handoff["handoff_id"]) == 64
 
 
-def test_project_coherence_mask_is_13_channels_by_six_bands():
+def test_project_coherence_mask_is_frozen_19_pairs_by_four_bands():
     definition = coherence_mask_definition()
     assert len(definition["channels"]) == 13
-    assert definition["pair_count"] == 78
-    assert definition["band_count"] == 6
-    assert len(definition["feature_names"]) == 468
+    assert definition["pair_count"] == 19
+    assert definition["band_count"] == 4
+    assert len(definition["feature_names"]) == 76
     indices, names = restricted_coherence_columns(definition["feature_names"])
-    assert len(indices) == len(names) == 468
-    assert names[0] == "COH_F3_F4_delta"
-    assert names[-1] == "COH_Pz_P4_gamma"
+    assert len(indices) == len(names) == 76
+    assert names[0] == "COH_F3_FC3_theta"
+    assert names[-1] == "COH_FC4_CP4_beta_high"

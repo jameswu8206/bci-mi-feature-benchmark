@@ -5,16 +5,16 @@ feature-ranking stage, and no standalone family result rows. The seven named
 families are component blocks inside one ``integrated_7`` representation.
 Condition C is paired with A inside one outer split.
 
-The coherence block is a fixed, project-compatible 13-channel ROI projected
-onto the verified 29-channel cache; no labels or previous SBS output are used
-to choose individual pairs or bands.
+The coherence block is a fixed, outcome-independent 19-pair backbone over the
+project's 13-channel ROI, projected onto the verified 29-channel cache; no
+labels or previous SBS output are used to choose individual pairs or bands.
 """
 
 from __future__ import annotations
 
 from bci_mi_benchmark.features.representations import REPRESENTATION_CANDIDATES
 
-BENCHMARK_ID = "integrated_7_roi13_legacy6_v1"
+BENCHMARK_ID = "integrated_7_roi13_backbone19_legacy4_v2"
 
 COMPONENT_FAMILIES = (
     "sensorimotor_bp",
@@ -58,14 +58,37 @@ COHERENCE_CHANNELS = (
     "P4",
 )
 COHERENCE_BANDS = (
-    ("delta", 1.0, 4.0),
     ("theta", 4.0, 8.0),
     ("alpha", 8.0, 13.0),
     ("beta_low", 13.0, 20.0),
     ("beta_high", 20.0, 30.0),
-    ("gamma", 30.0, 45.0),
 )
-COHERENCE_PAIR_COUNT = len(COHERENCE_CHANNELS) * (len(COHERENCE_CHANNELS) - 1) // 2
+# Frozen Central-approved engineering mask. It preserves bilateral
+# sensorimotor chains, homologous coupling, a midline anterior-posterior
+# backbone, and explicit long-range frontoparietal edges. It is not selected
+# from held-out accuracy or previous SBS outcomes.
+COHERENCE_PAIRS = (
+    ("F3", "FC3"),
+    ("FC3", "C3"),
+    ("C3", "CP3"),
+    ("CP3", "P3"),
+    ("F4", "FC4"),
+    ("FC4", "C4"),
+    ("C4", "CP4"),
+    ("CP4", "P4"),
+    ("F3", "F4"),
+    ("FC3", "FC4"),
+    ("C3", "C4"),
+    ("CP3", "CP4"),
+    ("P3", "P4"),
+    ("FCz", "CPz"),
+    ("CPz", "Pz"),
+    ("F3", "P3"),
+    ("F4", "P4"),
+    ("FC3", "CP3"),
+    ("FC4", "CP4"),
+)
+COHERENCE_PAIR_COUNT = len(COHERENCE_PAIRS)
 COHERENCE_FEATURE_COUNT = COHERENCE_PAIR_COUNT * len(COHERENCE_BANDS)
 
 INTEGRATED_REPRESENTATION_CANDIDATES = tuple(

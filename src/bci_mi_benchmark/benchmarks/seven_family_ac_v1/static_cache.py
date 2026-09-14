@@ -12,7 +12,7 @@ from bci_mi_benchmark.data.epoch_cache import load_epoch_cache, validate_complet
 from bci_mi_benchmark.data.provenance import sha256_file, write_json
 from bci_mi_benchmark.data.epoch_cache import write_deterministic_npz
 
-from .config import COHERENCE_BANDS, COHERENCE_CHANNELS
+from .config import COHERENCE_BANDS, COHERENCE_CHANNELS, COHERENCE_PAIRS
 from .legacy_features import LEGACY_FORMULA_VERSION, extract_all_legacy
 
 LEGACY_FEATURE_COUNT = 2668
@@ -34,14 +34,33 @@ def restricted_coherence_columns(
     *,
     channels: tuple[str, ...] = COHERENCE_CHANNELS,
     bands=COHERENCE_BANDS,
+    pairs=None,
 ) -> tuple[np.ndarray, list[str]]:
-    """Return the exact cached columns for the frozen project ROI.
+    """Return the exact cached columns for the frozen project mask.
 
     The audited static cache contains all 29-channel pairwise coherence
     features in a fixed channel-pair/band order. This selector derives the
-    requested 13-channel, six-band block by feature name and rejects any
-    missing or duplicated column instead of interpolating or recomputing it.
+    requested fixed pair/band block by feature name and rejects any missing or
+    duplicated column instead of interpolating or recomputing it.
     """
+
+    channels = tuple(channels)
+    if pairs is None:
+        pairs = COHERENCE_PAIRS if channels == COHERENCE_CHANNELS else tuple(
+            (left, right)
+            for left_index, left in enumerate(channels)
+            for right in channels[left_index + 1 :]
+        )
+    pairs = tuple((str(left), str(right)) for left, right in pairs)
+    channel_set = set(channels)
+    seen_pairs = set()
+    for left, right in pairs:
+        if left == right or left not in channel_set or right not in channel_set:
+            raise ValueError(f"invalid coherence pair for the selected channels: {(left, right)}")
+        canonical = tuple(sorted((left, right)))
+        if canonical in seen_pairs:
+            raise ValueError(f"duplicate coherence pair: {(left, right)}")
+        seen_pairs.add(canonical)
 
     names = [str(name) for name in np.asarray(feature_names).tolist()]
     name_to_index = {}
@@ -51,8 +70,7 @@ def restricted_coherence_columns(
         name_to_index[name] = index
     expected = [
         f"COH_{left}_{right}_{band_name}"
-        for left_index, left in enumerate(channels)
-        for right in channels[left_index + 1 :]
+        for left, right in pairs
         for band_name, _low, _high in bands
     ]
     missing = [name for name in expected if name not in name_to_index]
@@ -69,27 +87,33 @@ def coherence_mask_definition(
     *,
     channels: tuple[str, ...] = COHERENCE_CHANNELS,
     bands=COHERENCE_BANDS,
+    pairs=None,
 ) -> dict:
     """Describe and hash the fixed coherence mask used by this benchmark."""
 
+    channels = tuple(channels)
+    if pairs is None:
+        pairs = COHERENCE_PAIRS if channels == COHERENCE_CHANNELS else tuple(
+            (left, right)
+            for left_index, left in enumerate(channels)
+            for right in channels[left_index + 1 :]
+        )
+    pairs = tuple((str(left), str(right)) for left, right in pairs)
     _indices, names = restricted_coherence_columns(
-        np.asarray(names_for_mask(channels=channels, bands=bands), dtype="U64"),
+        np.asarray(names_for_mask(channels=channels, bands=bands, pairs=pairs), dtype="U64"),
         channels=channels,
         bands=bands,
+        pairs=pairs,
     )
     payload = {
         "channels": list(channels),
-        "pairs": [
-            [left, right]
-            for left_index, left in enumerate(channels)
-            for right in channels[left_index + 1 :]
-        ],
+        "pairs": [[left, right] for left, right in pairs],
         "bands": [
             {"name": name, "low": float(low), "high": float(high)}
             for name, low, high in bands
         ],
         "feature_names": names,
-        "pair_count": len(channels) * (len(channels) - 1) // 2,
+        "pair_count": len(pairs),
         "band_count": len(bands),
         "feature_count": len(names),
     }
@@ -103,13 +127,20 @@ def names_for_mask(
     *,
     channels: tuple[str, ...] = COHERENCE_CHANNELS,
     bands=COHERENCE_BANDS,
+    pairs=None,
 ) -> list[str]:
     """Build expected coherence names for hashing without accessing data."""
 
+    channels = tuple(channels)
+    if pairs is None:
+        pairs = COHERENCE_PAIRS if channels == COHERENCE_CHANNELS else tuple(
+            (left, right)
+            for left_index, left in enumerate(channels)
+            for right in channels[left_index + 1 :]
+        )
     return [
         f"COH_{left}_{right}_{band_name}"
-        for left_index, left in enumerate(channels)
-        for right in channels[left_index + 1 :]
+        for left, right in pairs
         for band_name, _low, _high in bands
     ]
 

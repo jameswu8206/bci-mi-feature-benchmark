@@ -1,4 +1,4 @@
-# Integrated seven-component A/C benchmark v1
+# Integrated seven-component A/C benchmark v2 (reduced COH)
 
 This production benchmark evaluates one combined `integrated_7`
 representation on the verified 600-epoch, 29-channel cache. The seven named
@@ -8,16 +8,22 @@ or KFD benchmark is executed before the integrated run.
 
 ## Frozen coherence representation
 
-The primary coherence family is roi13_legacy6_coherence_v1:
+The production coherence family is roi13_backbone19_legacy4_coherence_v2.
+Central approved this mask as an outcome-independent, project-motivated
+engineering reduction for the time-limited rerun. It is not presented as a
+preregistered or accuracy-derived electrode selection.
 
 - channels: F3, F4, FC3, FCz, FC4, C3, C4, CP3, CPz, CP4, P3, Pz, P4
-- all 78 unordered channel pairs
-- all six audited bands: delta [1, 4), theta [4, 8), alpha [8, 13),
-  low beta [13, 20), high beta [20, 30), and gamma [30, 45)
-- 468 coherence features
+- fixed pairs: F3-FC3, FC3-C3, C3-CP3, CP3-P3; F4-FC4, FC4-C4,
+  C4-CP4, CP4-P4; F3-F4, FC3-FC4, C3-C4, CP3-CP4, P3-P4; FCz-CPz,
+  CPz-Pz; F3-P3, F4-P4, FC3-CP3, FC4-CP4
+- four bands: theta [4, 8), alpha [8, 13), low beta [13, 20), and
+  high beta [20, 30)
+- 76 coherence features
 - exact cached legacy formula: scipy.signal.coherence, two-second windows,
   50% overlap, arithmetic mean where low <= frequency < high
-- no pair/band filtering from previous same-dataset SBS results
+- delta and gamma are omitted for tractability; this is not a claim that they
+  are biologically irrelevant
 - no interpolation or substitutions
 
 The coherence block is projected by exact feature name from the verified
@@ -34,7 +40,7 @@ The seven component blocks are:
 | csp | 4, 6, or 8 components |
 | fbcsp | 12, 18, or 24 features |
 | legacy_bp | 174 |
-| coherence | 468 |
+| coherence | 76 |
 | hfd | 29 |
 | kfd | 29 |
 
@@ -44,12 +50,12 @@ The production representation is `integrated_7`, with this fixed block order:
 2. CSP
 3. FBCSP
 4. legacy BP
-5. 13-channel, six-band coherence
+5. 13-channel, fixed 19-pair, four-band coherence
 6. HFD
 7. KFD
 
-The fixed non-CSP/FBCSP portion is 721 features. With the frozen CSP/FBCSP
-candidate grid, the integrated vector ranges from 737 to 753 features.
+The fixed non-CSP/FBCSP portion is 329 features. With the frozen CSP/FBCSP
+candidate grid, the integrated vector ranges from 345 to 361 features.
 
 ## Evaluation contract
 
@@ -111,5 +117,13 @@ FBCSP blocks are refit inside each allowed training partition.
 
 No previous accuracy, fitted scaler or classifier, selected model parameter,
 selected subset, SBS history/frequency, or result-derived feature mask is
-reused. The 468 coherence columns are selected only by the frozen channel,
-band, pair, and feature-name order definition.
+reused. The 76 coherence columns are selected only by the frozen channel,
+band, pair, and feature-name order definition. The prior unrestricted
+468-column run remains a separate incomplete audit artifact and is not mixed
+with this reduced benchmark.
+
+The report should describe the mask as outcome-independent and motivated by
+the project ROI, canonical MI alpha/beta rhythms, goal-oriented theta, and
+distributed connectivity coverage. Scalp coherence is a frequency-specific
+functional coupling feature, not a literal anatomical connection; volume
+conduction and common-reference effects remain limitations.
