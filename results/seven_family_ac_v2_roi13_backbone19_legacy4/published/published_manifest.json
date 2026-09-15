@@ -1,0 +1,125 @@
+{
+  "created_utc": "2026-09-15T01:20:53.275799+00:00",
+  "source_directory": "C:\\Users\\james\\Documents\\bci-mi-feature-benchmark\\results\\seven_family_ac_v2_roi13_backbone19_legacy4\\production",
+  "source_results_file": "C:\\Users\\james\\Documents\\bci-mi-feature-benchmark\\results\\seven_family_ac_v2_roi13_backbone19_legacy4\\production\\all_results.jsonl",
+  "source_results_sha256": "f9f858a67faa5334edcc129c639d68aff0fa19ab4da4592cf6738b6a77c57bb2",
+  "published_row_count": 1440,
+  "expected_row_count": 1440,
+  "sbs_history_row_count": 251266,
+  "validation": {
+    "cache_file_sha256": "fbcf477f71e97fe05decc116ad004007aeb07d56b08729bbb7bfd9f365dc403a",
+    "coverage": {
+      "expected_rows": 1440,
+      "row_count": 1440,
+      "status": "PASS"
+    },
+    "expected_families": [
+      "integrated_7"
+    ],
+    "git_commit": "25a29df06f42c46069820e945a04a9857499407d",
+    "require_full": true,
+    "results_file_sha256": "f9f858a67faa5334edcc129c639d68aff0fa19ab4da4592cf6738b6a77c57bb2",
+    "row_count": 1440,
+    "run_id": "integrated_7_roi13_backbone19_legacy4_v2-full",
+    "split_manifest_sha256": "93a31f1c3149a57db7430fabfece8c7890d7fd71e2c9fc01a3a9272fac87c27e",
+    "status": "PASS"
+  },
+  "checkpoint_contract": {
+    "status": "COMPLETE",
+    "completed_row_count": 1440,
+    "expected_row_count": 1440,
+    "last_progress_utc": "2026-09-14T19:38:19Z",
+    "git_commit": "25a29df06f42c46069820e945a04a9857499407d",
+    "run_id": "integrated_7_roi13_backbone19_legacy4_v2-full",
+    "config": {
+      "analyses": [
+        "inter_subject",
+        "within_subject"
+      ],
+      "benchmark_id": "integrated_7_roi13_backbone19_legacy4_v2",
+      "coherence_feature_count": 76,
+      "coherence_mask_sha256": "f87b420d01c969f19e96d21f11057d3ae9987993edec453b5b42db7613202382",
+      "conditions": [
+        "A",
+        "C"
+      ],
+      "families": [
+        "integrated_7"
+      ],
+      "models": [
+        "KNN",
+        "LDA",
+        "SVM"
+      ],
+      "outer_number": null,
+      "parallel_mode": {
+        "blas_threads_per_worker": 1,
+        "gpu_scientific_compute": false,
+        "process_workers": 12,
+        "sklearn_nested_parallelism": false
+      },
+      "regimes": [
+        "strict_nested",
+        "relaxed"
+      ],
+      "require_full": true,
+      "sbs_contract": "full_trajectory_to_one;C_inherits_A_representation_and_model",
+      "static_manifest_sha256": "12a0c1bd2c07610f5e0ebc79cc205f3a27b3b283187ec2b9defdcc67ef12a91d",
+      "tasks": [
+        "left_right",
+        "rest_left",
+        "rest_right",
+        "three_class"
+      ],
+      "workers": 12
+    }
+  },
+  "files": {
+    "all_results.jsonl.gz": {
+      "bytes": 7527664,
+      "sha256": "6f34b2ebf2367d65baa0ff35b63cc2beaf697578326152d3198f5d6a123a1fc3"
+    },
+    "all_results_flat.csv": {
+      "bytes": 1839503,
+      "sha256": "6095d6941afc0b612fd0eaf5997d25ca70fbefeb96e6b573b2421264c275cc61"
+    },
+    "checkpoint_manifest.json": {
+      "bytes": 210589,
+      "sha256": "71a9d46f5b4acb9de8e9739bdab8bd48bf55c3af1d37bfe89d84255af912cef8"
+    },
+    "performance_summary.csv": {
+      "bytes": 12424,
+      "sha256": "c19d0b547e53d4deabae6054b57230cbdffe10fcf74400d7082f26e5e02b54e1"
+    },
+    "README.md": {
+      "bytes": 1254,
+      "sha256": "a3a12f4bf7aada580d8c8e4604d5a5f489bd91f2b6d4ea51ca9d8fcce1a01aa9"
+    },
+    "retained_subsets.csv": {
+      "bytes": 155139,
+      "sha256": "060df74e0f01a3dd8ef7d9f09d7ad2c8a7b4485f39da0c55c521755b3988284f"
+    },
+    "run.stderr.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run.stdout.log": {
+      "bytes": 142,
+      "sha256": "6f5b8b266286271ed959d3d240ab4306dd2b776cd059351b79b7d52347c1042b"
+    },
+    "sbs_history.csv": {
+      "bytes": 20236637,
+      "sha256": "44e5e8f4c67e6cdd97aa00728ce0195bd16aa193df524e33c78f36fa4b0bcba4"
+    },
+    "validation.json": {
+      "bytes": 609,
+      "sha256": "a2668ed262521233cb33c001a9c1c24e5ac846d3d30642183232a138c2ab7655"
+    }
+  },
+  "notes": [
+    "all_results.jsonl.gz is the complete raw 1,440-row JSONL export.",
+    "all_results_flat.csv exposes metrics, confusion counts, predictions, and selected feature indices.",
+    "sbs_history.csv exposes every numeric SBS trajectory step; the raw archive retains each step's selected index list.",
+    "The live production runner was complete before this package was generated."
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "cache_file_sha256": "fbcf477f71e97fe05decc116ad004007aeb07d56b08729bbb7bfd9f365dc403a",
+  "coverage": {
+    "expected_rows": 1440,
+    "row_count": 1440,
+    "status": "PASS"
+  },
+  "expected_families": [
+    "integrated_7"
+  ],
+  "git_commit": "25a29df06f42c46069820e945a04a9857499407d",
+  "require_full": true,
+  "results_file_sha256": "f9f858a67faa5334edcc129c639d68aff0fa19ab4da4592cf6738b6a77c57bb2",
+  "row_count": 1440,
+  "run_id": "integrated_7_roi13_backbone19_legacy4_v2-full",
+  "split_manifest_sha256": "93a31f1c3149a57db7430fabfece8c7890d7fd71e2c9fc01a3a9272fac87c27e",
+  "status": "PASS"
+}
