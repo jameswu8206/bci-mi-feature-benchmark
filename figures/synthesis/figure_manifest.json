@@ -1,0 +1,45 @@
+{
+  "figure_set": "final_synthesis_plan",
+  "metric": "macro_f1",
+  "figure_count": 8,
+  "sources": {
+    "v3": "results/full_matrix/all_families_opt.jsonl",
+    "integrated_3": "results/integrated_3_bundled/all_conditions_opt.jsonl",
+    "integrated_7": "results/seven_family_ac_v2_roi13_backbone19_legacy4/published/all_results_flat.csv",
+    "integrated_3_sbs": "results/integrated_3_bundled/sbs_history_by_step.csv",
+    "integrated_7_sbs": "results/seven_family_ac_v2_roi13_backbone19_legacy4/published/sbs_history.csv"
+  },
+  "filters": {
+    "primary_metric": "Macro-F1",
+    "baseline": "V3 strict_nested Condition A",
+    "representation_comparison": "Left vs Right, strict_nested Condition A",
+    "direct_sbs_comparison": "new Integrated-3/Integrated-7 only; C minus A",
+    "participant_case": "S2 shown as participant-level case study, not population claim",
+    "sbs_diagnostic": "S2 within_subject strict_nested Left vs Right Condition C"
+  },
+  "source_row_counts": {
+    "v3_results": 4320,
+    "integrated_3_results": 1440,
+    "integrated_7_results": 1440,
+    "combined_sbs_history": 281452,
+    "combined_retained_subsets": 2160
+  },
+  "outputs": [
+    "01_v3_task_difficulty_and_scope.png",
+    "01_v3_task_difficulty_and_scope.pdf",
+    "02_representation_comparison_left_right.png",
+    "02_representation_comparison_left_right.pdf",
+    "03_global_direct_sbs_effect.png",
+    "03_global_direct_sbs_effect.pdf",
+    "04_within_vs_inter_transfer.png",
+    "04_within_vs_inter_transfer.pdf",
+    "05_participant_variability_s1_s5.png",
+    "05_participant_variability_s1_s5.pdf",
+    "06_s2_nested_vs_relaxed.png",
+    "06_s2_nested_vs_relaxed.pdf",
+    "07_s2_direct_sbs_effect.png",
+    "07_s2_direct_sbs_effect.pdf",
+    "08_s2_sbs_trajectory_and_subset.png",
+    "08_s2_sbs_trajectory_and_subset.pdf"
+  ]
+}
