@@ -1,0 +1,176 @@
+{
+  "created_utc": "2026-09-14T14:33:54.617262+00:00",
+  "task": "left_right",
+  "labels": [
+    "Left",
+    "Right"
+  ],
+  "subjects": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "folds_pooled_per_subject": 5,
+  "trials_per_fold": 16,
+  "pooled_trials_per_subject": 80,
+  "aggregation": "Concatenate y_true/y_pred from five within-subject outer-test fold rows per subject, then compute one 2x2 matrix and metrics.",
+  "metrics_from_raw_predictions": true,
+  "cell_encoding": "raw count plus true-row percentage",
+  "common_color_scale": {
+    "normalization": "row-normalized test proportion",
+    "vmin": 0.0,
+    "vmax": 1.0,
+    "colormap": "cividis"
+  },
+  "source_metadata": {
+    "v3_nested": {
+      "path": "C:\\Users\\james\\Documents\\Codex\\2026-09-08\\can-u-locate-the-bci-lab\\bci-lab-project\\implementation\\results\\final_5_subjects\\traceability\\nested_fold_results.json.gz",
+      "sha256": "2fa3fc2fba6d9d8268293aab2a409c9191992bc43b062c35bcdee35e75bb09ee",
+      "row_count": 1080
+    },
+    "v3_non_nested": {
+      "path": "C:\\Users\\james\\Documents\\Codex\\2026-09-08\\can-u-locate-the-bci-lab\\bci-lab-project\\implementation\\results\\final_5_subjects\\traceability\\non_nested_fold_results.json.gz",
+      "sha256": "64848c1888ad17e46543ec050ab51aaacbaffc273dddf922de60bba2ef2d0a14",
+      "row_count": 1080
+    },
+    "integrated_3": {
+      "path": "C:\\Users\\james\\Documents\\bci-mi-feature-benchmark\\results\\integrated_3_bundled\\all_conditions_opt.jsonl",
+      "sha256": "083960f8ce1c81af0c979b8cf97ac2a5b41d4ff98e51f09d21ec2eb5f0f1098c",
+      "row_count": 1440
+    }
+  },
+  "integrated_3_validation": {
+    "path": "C:\\Users\\james\\Documents\\bci-mi-feature-benchmark\\results\\integrated_3_bundled\\all_conditions_opt.validation.json",
+    "sha256": "2e266e7f42c8501dc8fc806b0f33dd99651db37383d8da98617f11199ce0ff0d",
+    "status": "PASS",
+    "row_count": 1440,
+    "results_file_sha256": "083960f8ce1c81af0c979b8cf97ac2a5b41d4ff98e51f09d21ec2eb5f0f1098c",
+    "git_commit": "87fc1d20c265819ec5fbec29e224174fae92f5a4",
+    "run_id": "integrated-3-full-a-c-bundled-87fc1d2",
+    "split_manifest_sha256": "93a31f1c3149a57db7430fabfece8c7890d7fd71e2c9fc01a3a9272fac87c27e"
+  },
+  "figure_output_dir": "C:\\Users\\james\\Documents\\bci-mi-feature-benchmark\\figures\\confusion_matrices",
+  "summary_csv": "C:\\Users\\james\\Documents\\bci-mi-feature-benchmark\\figures\\confusion_matrices\\confusion_matrix_summary.csv",
+  "figures": [
+    {
+      "figure_id": "v3_strict_nested_c_knn",
+      "title": "V3 strict nested — Condition C / KNN — Left-vs-Right",
+      "source_id": "v3_nested",
+      "source_type": "v3_nested",
+      "filters": {
+        "analysis": "within_subject",
+        "task": "left_right",
+        "model": "KNN",
+        "condition": "fisher_sbs"
+      },
+      "selected_row_count": 25,
+      "subjects": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "outer_folds_per_subject": 5,
+      "output_files": {
+        "png": "C:\\Users\\james\\Documents\\bci-mi-feature-benchmark\\figures\\confusion_matrices\\v3_strict_nested_c_knn.png",
+        "pdf": "C:\\Users\\james\\Documents\\bci-mi-feature-benchmark\\figures\\confusion_matrices\\v3_strict_nested_c_knn.pdf"
+      }
+    },
+    {
+      "figure_id": "integrated_3_strict_nested_a_svm",
+      "title": "integrated_3 strict nested — Condition A / SVM — Left-vs-Right",
+      "source_id": "integrated_3",
+      "source_type": "integrated_3",
+      "filters": {
+        "feature_family": "integrated_3",
+        "regime": "strict_nested",
+        "analysis": "within_subject",
+        "task": "left_right",
+        "model": "SVM",
+        "condition": "A"
+      },
+      "selected_row_count": 25,
+      "subjects": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "outer_folds_per_subject": 5,
+      "output_files": {
+        "png": "C:\\Users\\james\\Documents\\bci-mi-feature-benchmark\\figures\\confusion_matrices\\integrated_3_strict_nested_a_svm.png",
+        "pdf": "C:\\Users\\james\\Documents\\bci-mi-feature-benchmark\\figures\\confusion_matrices\\integrated_3_strict_nested_a_svm.pdf"
+      }
+    },
+    {
+      "figure_id": "v3_old_non_nested_c_knn",
+      "title": "V3 old non-nested — Condition C / KNN — Left-vs-Right",
+      "source_id": "v3_non_nested",
+      "source_type": "v3_non_nested",
+      "filters": {
+        "analysis": "within_subject",
+        "task": "left_right",
+        "model": "KNN",
+        "condition": "fisher_sbs"
+      },
+      "selected_row_count": 25,
+      "subjects": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "outer_folds_per_subject": 5,
+      "output_files": {
+        "png": "C:\\Users\\james\\Documents\\bci-mi-feature-benchmark\\figures\\confusion_matrices\\v3_old_non_nested_c_knn.png",
+        "pdf": "C:\\Users\\james\\Documents\\bci-mi-feature-benchmark\\figures\\confusion_matrices\\v3_old_non_nested_c_knn.pdf"
+      }
+    },
+    {
+      "figure_id": "integrated_3_relaxed_a_svm",
+      "title": "integrated_3 relaxed outer-CV diagnostic — Condition A / SVM — Left-vs-Right",
+      "source_id": "integrated_3",
+      "source_type": "integrated_3",
+      "filters": {
+        "feature_family": "integrated_3",
+        "regime": "relaxed",
+        "analysis": "within_subject",
+        "task": "left_right",
+        "model": "SVM",
+        "condition": "A"
+      },
+      "selected_row_count": 25,
+      "subjects": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "outer_folds_per_subject": 5,
+      "output_files": {
+        "png": "C:\\Users\\james\\Documents\\bci-mi-feature-benchmark\\figures\\confusion_matrices\\integrated_3_relaxed_a_svm.png",
+        "pdf": "C:\\Users\\james\\Documents\\bci-mi-feature-benchmark\\figures\\confusion_matrices\\integrated_3_relaxed_a_svm.pdf"
+      }
+    }
+  ],
+  "software": {
+    "python": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "matplotlib": "3.11.1",
+    "numpy": "2.5.1"
+  },
+  "scientific_notes": [
+    "The V3 C condition is selected as condition == fisher_sbs, following the V3 result documentation.",
+    "The requested V3 nested/non-nested comparison uses the paired historical traceability archives; the separate corrected v3_authoritative archive is not substituted.",
+    "The integrated-3 relaxed result is a diagnostic and is labeled Relaxed outer-CV diagnostic.",
+    "No 3-class results are included.",
+    "No handedness inference or metadata is used."
+  ],
+  "readme": "C:\\Users\\james\\Documents\\bci-mi-feature-benchmark\\figures\\confusion_matrices\\README.md"
+}
