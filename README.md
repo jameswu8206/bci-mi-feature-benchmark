@@ -1,5 +1,38 @@
 # BCI MI Feature Benchmark
 
+Follow-up to [bci-lab-project](https://github.com/jameswu8206/bci-lab-project). The first project found Left-vs-Right MI near chance with generic features (band power, coherence, fractal dimensions). This repo tests the obvious next question: **do MI-specific representations (sensorimotor band power, CSP, FBCSP) fix that?**
+
+**Result: no.** On the same 5-subject / 600-epoch dataset, none of the representations (alone or combined) gets Left-vs-Right clearly above chance under strict nested evaluation, within-subject or across participants.
+
+![representation comparison](figures/synthesis/02_representation_comparison_left_right.png)
+
+More figures: [`figures/synthesis/`](figures/synthesis/) (task difficulty, SBS effect, within vs inter-subject transfer, per-participant variability, nested vs relaxed evaluation). Flat result tables: [`results/integrated_3_bundled/`](results/integrated_3_bundled/) (1,440 split-level rows, full SBS trajectories).
+
+## What changed vs. the first project
+
+- Learned spatial filters (CSP / FBCSP) are fitted **inside** each training fold only; tests in `tests/test_learned_fit_scope.py` and `tests/test_runner_boundaries.py` check that outer test data never reaches scaling, filter fitting, selection or final fitting.
+- Every configuration is run under both **strict nested** and a **relaxed single-level** 5-fold regime, so the gap between the two is visible instead of hidden.
+- Cue window is not treated as a neutral baseline (see protocol below), so ERD/ERS features stay disabled.
+
+## Demo
+
+```bash
+pip install numpy scipy scikit-learn mne mne-icalabel pyyaml pytest
+PYTHONPATH=src python -m pytest -q          # 25 passed
+PYTHONPATH=src python -c "from bci_mi_benchmark.smoke import run_smoke; print(run_smoke()['status'])"
+```
+
+The smoke run uses **synthetic** data (a 10 Hz component added to C4 for one class) to check wiring end to end: feature transform → LDA → disjoint train/test check. It reports `PASS` with 21 sensorimotor features; it is not a scientific result. The real runs need the private EEG epoch cache (`data_manifest/`) and were done on the lab PC.
+
+## Status / honesty notes
+
+- `docs/RESULTS.md` still says "no result recorded yet"; it was not updated after the runs. The published figures and `results/` tables are the actual outputs.
+- Built with AI coding assistants; methodology, traceability and runbook docs in `docs/` are part of that workflow.
+
+---
+
+## Original protocol notes
+
 Clean experiment repository for compact motor-imagery-specific EEG representations.
 
 ## Primary endpoint
